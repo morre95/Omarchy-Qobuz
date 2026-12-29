@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "morre95.qobuz",
+  "name": "Omarchy-Qobuz",
+  "version": "0.1.0",
+  "author": "morre95",
+  "license": "MIT",
+  "description": "Now playing, playback controls and audio output for a Qobuz desktop player, in the Omarchy bar.",
+  "kinds": ["service", "bar-widget"],
+  "entryPoints": {
+    "service": "plugin/Service.qml",
+    "barWidget": "plugin/BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Qobuz",
+    "description": "Now playing from Qobuz, with a music panel",
+    "category": "Media",
+    "allowMultiple": false,
+    "defaultSection": "left"
+  }
+}

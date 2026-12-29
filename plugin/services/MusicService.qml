@@ -1,0 +1,154 @@
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import Quickshell.Services.Mpris
+import "../lib/Player.js" as Player
+
+// The Qobuz player, and only that one: its state, its current track, and the
+// actions it supports.
+Item {
+  id: root
+
+  required property var config
+
+  readonly property var player: Player.findPlayer(Mpris.players.values, config.player.name)
+  readonly property bool running: player !== null
+  readonly property string playerName: running ? Player.cleanText(player.identity) : ""
+  readonly property bool playing: running && player.isPlaying
+  readonly property string status: !running ? "not-running"
+    : player.playbackState === MprisPlaybackState.Playing ? "playing"
+    : player.playbackState === MprisPlaybackState.Paused ? "paused" : "stopped"
+
+  // A stopped player may keep its last metadata; that is not a current track.
+  readonly property var track: {
+    if (!running || status === "stopped") return null
+    var title = Player.cleanText(player.trackTitle)
+    var artist = Player.cleanText(player.trackArtist)
+    if (!title && !artist) return null
+    return {
+      title: title,
+      artist: artist,
+      album: Player.cleanText(player.trackAlbum),
+      artUrl: Player.safeArtUrl(player.trackArtUrl),
+      url: Player.safeTrackUrl(player.metadata["xesam:url"]),
+      duration: player.lengthSupported ? Math.max(0, player.length) : 0
+    }
+  }
+  readonly property string trackKey: Player.trackKey(track)
+
+  readonly property bool canSeek: running && player.canSeek && player.positionSupported && !!track && track.duration > 0
+  readonly property bool canGoNext: running && player.canGoNext
+  readonly property bool canGoPrevious: running && player.canGoPrevious
+  readonly property bool canTogglePlaying: running && (playing ? player.canPause : player.canPlay)
+
+  // Whether the configured command can be started. Unknown reads as installed,
+  // so nothing claims the player is missing before that has been checked.
+  property bool installed: true
+  property bool starting: false
+
+  function position() {
+    return running && player.positionSupported ? Math.max(0, player.position) : 0
+  }
+
+  function play() {
+    if (!running || !player.canPlay) return false
+    player.play()
+    return true
+  }
+
+  function pause() {
+    if (!running || !player.canPause) return false
+    player.pause()
+    return true
+  }
+
+  function playPause() {
+    return playing ? pause() : play()
+  }
+
+  function next() {
+    if (!canGoNext) return false
+    player.next()
+    return true
+  }
+
+  function previous() {
+    if (!canGoPrevious) return false
+    player.previous()
+    return true
+  }
+
+  function seekTo(seconds) {
+    if (!canSeek) return false
+    player.position = Math.max(0, Math.min(track.duration, seconds))
+    return true
+  }
+
+  function seekBy(offset) {
+    return seekTo(position() + offset)
+  }
+
+  // Brings a running player to the front, or starts it.
+  function launch() {
+    if (running) {
+      if (player.canRaise) player.raise()
+      return
+    }
+    if (starting) return
+    starting = true
+    startTimeout.restart()
+    installedCheck.launchAfter = true
+    checkInstalled()
+  }
+
+  function checkInstalled() {
+    installedCheck.running = true
+  }
+
+  onRunningChanged: {
+    if (!running) return
+    starting = false
+    installed = true
+    startTimeout.stop()
+  }
+
+  Component.onCompleted: {
+    checkInstalled()
+    if (config.player.autostart) firstStart.running = true
+  }
+
+  Process {
+    id: installedCheck
+    property bool launchAfter: false
+    command: ["sh", "-c", 'command -v -- "$1"', "sh", root.config.player.command[0]]
+    onExited: function(exitCode) {
+      root.installed = exitCode === 0
+      if (!launchAfter) return
+      launchAfter = false
+      if (root.installed) {
+        Quickshell.execDetached(["uwsm-app", "--"].concat(root.config.player.command))
+      } else {
+        root.starting = false
+        root.config.warn("cannot start the player: " + root.config.player.command[0] + " was not found")
+      }
+    }
+  }
+
+  // The player unpacks itself and signs in before it shows up on the bus.
+  Timer {
+    id: startTimeout
+    interval: 60000
+    onTriggered: root.starting = false
+  }
+
+  // mkdir succeeds once per login, so reloading the plugin or restarting the
+  // shell does not bring back a player the user has closed.
+  Process {
+    id: firstStart
+    command: ["mkdir", Quickshell.env("XDG_RUNTIME_DIR") + "/omarchy-qobuz-autostarted"]
+    stderr: StdioCollector {}
+    onExited: function(exitCode) {
+      if (exitCode === 0 && !root.running) root.launch()
+    }
+  }
+}

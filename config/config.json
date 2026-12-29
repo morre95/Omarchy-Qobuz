@@ -1,0 +1,36 @@
+{
+  "player": {
+    "name": "auto",
+    "command": ["zbq"],
+    "autostart": false
+  },
+  "bar": {
+    "maxLength": 45,
+    "showWhenStopped": true,
+    "showArtist": true,
+    "showTitle": true,
+    "scrollAction": "volume"
+  },
+  "panel": {
+    "width": 380,
+    "showAlbumArt": true,
+    "showAlbum": true,
+    "showAudioDevice": true,
+    "showAudioQuality": true
+  },
+  "audio": {
+    "volumeStep": 5,
+    "maxVolume": 100
+  },
+  "automations": {
+    "pauseOnLock": false,
+    "resumeOnUnlock": false,
+    "pauseOnDisconnect": false,
+    "trackNotifications": false,
+    "listeningHistory": false,
+    "hooks": false
+  },
+  "logging": {
+    "level": "warning"
+  }
+}

@@ -1,0 +1,9 @@
+#!/bin/bash
+
+# Example hook. Copy it to ~/.config/omarchy-qobuz/hooks/track-changed.d/log,
+# make it executable, and set automations.hooks to true.
+#
+# The data is in the environment. Always quote it: a title is text from outside.
+
+printf '%s\t%s\t%s\n' "$(date --iso-8601=seconds)" "$OMARCHY_QOBUZ_ARTIST" "$OMARCHY_QOBUZ_TITLE" \
+  >>"${XDG_STATE_HOME:-$HOME/.local/state}/omarchy-qobuz/tracks.tsv"

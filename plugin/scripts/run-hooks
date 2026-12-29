@@ -1,0 +1,22 @@
+#!/bin/bash
+
+# Runs the user's hooks for one event: every executable file in
+# <hooks-dir>/<event>.d, in name order. The event's data is already in the
+# environment as OMARCHY_QOBUZ_*. A failing or hanging hook is logged and does
+# not keep the next one from running.
+
+set -uo pipefail
+
+readonly HOOK_TIMEOUT=30s
+
+if (( $# != 2 )) || [[ ! $2 =~ ^[a-z]+(-[a-z]+)*$ ]]; then
+  echo "Usage: run-hooks <hooks-dir> <event>" >&2
+  exit 2
+fi
+
+for hook in "$1/$2.d"/*; do
+  [[ -f $hook && -x $hook ]] || continue
+  timeout "$HOOK_TIMEOUT" "$hook" </dev/null > >(logger -t "omarchy-qobuz[${hook##*/}]") 2>&1
+  status=$?
+  (( status == 0 )) || logger -t omarchy-qobuz -p user.warning "hook $hook exited with status $status"
+done

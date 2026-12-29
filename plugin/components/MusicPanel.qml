@@ -1,0 +1,127 @@
+import QtQuick
+import qs.Commons
+import qs.Ui
+
+// Everything inside the panel's card. Takes the keyboard while it is open:
+// Space plays and pauses, Left and Right seek, Up and Down change the volume,
+// n and p skip, m mutes, o opens the player, Escape closes.
+PanelKeyCatcher {
+  id: root
+
+  required property var bar
+  required property var strings
+  required property var service
+  // The most room there is. The cover gives up its size to keep the controls
+  // on screen, and goes when it would be smaller than a thumbnail.
+  required property real maxHeight
+  readonly property real artSize: Math.min(width, maxHeight - header.implicitHeight - controls.implicitHeight - 2 * content.spacing)
+  readonly property bool showArt: options.showAlbumArt && !!music.track && artSize >= Style.space(64)
+
+  readonly property var music: service.music
+  readonly property var audio: service.audio
+  readonly property var options: service.config.panel
+
+  signal openPlayerRequested()
+
+  implicitHeight: content.implicitHeight
+
+  onMoveRequested: function(dx, dy) {
+    if (dx !== 0) music.seekBy(dx * 5)
+    else audio.stepVolume(-dy)
+  }
+  onActivateRequested: music.playPause()
+  onTextKey: function(key) {
+    if (key === "n") music.next()
+    else if (key === "p") music.previous()
+    else if (key === "m") audio.toggleMute()
+    else if (key === "o") openPlayerRequested()
+  }
+
+  Flickable {
+    anchors.fill: parent
+    contentHeight: content.implicitHeight
+    interactive: contentHeight > height
+    clip: interactive
+
+    Column {
+      id: content
+      width: parent.width
+      spacing: Style.space(14)
+
+      PanelHeader {
+        id: header
+        width: parent.width
+        bar: root.bar
+        strings: root.strings
+        canOpenPlayer: root.music.running
+        onOpenPlayerRequested: root.openPlayerRequested()
+        onCloseRequested: root.closeRequested()
+      }
+
+      AlbumArt {
+        visible: root.showArt
+        width: root.showArt ? root.artSize : 0
+        anchors.horizontalCenter: parent.horizontalCenter
+        bar: root.bar
+        artUrl: root.showArt ? root.music.track.artUrl : ""
+      }
+
+      Column {
+        id: controls
+        width: parent.width
+        spacing: Style.space(14)
+
+        EmptyState {
+          width: parent.width
+          visible: !root.music.track
+          bar: root.bar
+          strings: root.strings
+          music: root.music
+          command: root.service.config.player.command[0]
+        }
+
+        TrackInfo {
+          width: parent.width
+          visible: !!root.music.track
+          bar: root.bar
+          track: root.music.track || { title: "", artist: "", album: "" }
+          showAlbum: root.options.showAlbum
+        }
+
+        SeekBar {
+          width: parent.width
+          bar: root.bar
+          music: root.music
+        }
+
+        MediaControls {
+          anchors.horizontalCenter: parent.horizontalCenter
+          visible: !!root.music.track
+          bar: root.bar
+          strings: root.strings
+          music: root.music
+        }
+
+        PanelSeparator { foreground: root.bar.foreground }
+
+        VolumeControl {
+          width: parent.width
+          bar: root.bar
+          strings: root.strings
+          audio: root.audio
+          maximum: root.service.config.audio.maxVolume
+          step: root.service.config.audio.volumeStep
+        }
+
+        AudioOutputs {
+          width: parent.width
+          visible: root.options.showAudioDevice
+          bar: root.bar
+          strings: root.strings
+          audio: root.audio
+          showRate: root.options.showAudioQuality
+        }
+      }
+    }
+  }
+}
