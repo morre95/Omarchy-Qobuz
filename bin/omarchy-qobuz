@@ -39,7 +39,8 @@ Information
 
 Maintenance
   theme reload             Apply the current Omarchy theme again
-  restart                  Reload the plugin; the Omarchy shell keeps running
+  restart                  Start the plugin afresh. After an update, use instead:
+                           omarchy restart shell
   doctor                   Check the installation and suggest fixes
   version | help
 USAGE

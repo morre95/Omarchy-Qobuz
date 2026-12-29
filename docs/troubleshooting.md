@@ -9,6 +9,12 @@ For more detail, set `logging.level` to `"info"` and read the shell's log:
 qs log -p "$OMARCHY_PATH/shell" | grep -i qobuz
 ```
 
+## An update changed nothing
+
+The shell keeps a plugin's code until it is restarted: `omarchy restart shell`.
+`omarchy-qobuz restart` is not enough, as it starts the same code again. The same
+goes for uninstalling and then installing another version.
+
 ## The widget isn't in the bar
 
 - `omarchy plugin enable morre95.qobuz --after omarchy.workspaces`

@@ -70,6 +70,10 @@ a newer version needs, and runs the doctor. It stops without changing anything i
 you have edited the plugin. `omarchy plugin update morre95.qobuz` updates just the
 plugin.
 
+The shell keeps running the old version until it is restarted. The updater offers
+to do that; after `omarchy plugin update`, run `omarchy restart shell` yourself.
+The bar is gone for a moment, and your windows stay as they are.
+
 Your configuration file is never rewritten. New settings use their defaults until
 you add them.
 

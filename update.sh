@@ -35,6 +35,10 @@ main() {
   omarchy plugin update "$PLUGIN_ID" --yes
   "$PLUGIN_DIR/install.sh" --unattended --no-keybinding
   say "Version: $before -> $(installed_version)"
+  if runs_old_code && ask "Restart the Omarchy shell now, to load the new version? The bar will be gone for a moment."; then
+    omarchy restart shell
+    wait_for_plugin || fail "the plugin does not answer after the restart"
+  fi
   "$PLUGIN_DIR/scripts/doctor.sh"
 }
 

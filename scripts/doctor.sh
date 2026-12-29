@@ -46,6 +46,9 @@ check_plugin() {
   else
     error "The plugin's files are damaged: $problem" "git -C '$PLUGIN_DIR' status"
   fi
+  if runs_old_code; then
+    note "The shell still runs the version from before the last update" "omarchy restart shell"
+  fi
   if plugin_on_bar; then
     ok "The widget is on the bar"
   else

@@ -62,6 +62,18 @@ wait_for_plugin() {
   return 1
 }
 
+# Whether the plugin was updated after the shell started. The shell keeps the
+# code it has loaded until it is restarted itself; reloading its plugins runs
+# the old code again. A fresh clone has one reflog entry, and is loaded as new.
+runs_old_code() {
+  local updated pid age
+  (( $(git -C "$PLUGIN_DIR" reflog 2>/dev/null | wc -l) > 1 )) || return 1
+  updated=$(git -C "$PLUGIN_DIR" reflog -1 --date=unix --format=%gd | tr -dc '0-9')
+  pid=$(qs list -p "$OMARCHY_PATH/shell" --json 2>/dev/null | jq -r '.[0].pid')
+  age=$(ps -o etimes= -p "$pid" 2>/dev/null) || return 1
+  (( updated > $(date +%s) - age ))
+}
+
 # Copies the files this project may touch into a new timestamped directory,
 # and prints its path.
 make_backup() {

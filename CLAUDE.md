@@ -47,4 +47,7 @@ player over MPRIS, with a Bash command line and installer. Read
 - Qt has a `Color` type of its own. Use `Commons.Color`.
 - A property bound to an id of the same name (`strings: strings`) refers to itself.
 - Don't keep PipeWire nodes in a Repeater's model; it can crash the shell.
+- The shell caches a plugin's QML until it is restarted. `omarchy-qobuz restart` and
+  Omarchy's own plugin reload run the old code again, and so do tests that update a
+  plugin in place.
 - `install.sh` installs what is committed, not the working tree.

@@ -28,11 +28,12 @@ SESSION_THEME=gruvbox SESSION_SCALE=2 tests/integration/with-session.sh <script>
 ```
 
 To try it for real, commit, then install from your checkout. If the plugin is
-already installed, pull the commit into it:
+already installed, pull the commit into it and restart the shell, which keeps the
+old code until then:
 
 ```bash
 git -C ~/.config/omarchy/plugins/morre95.qobuz pull --ff-only "$PWD" HEAD
-omarchy-qobuz restart
+omarchy restart shell
 ```
 
 ## Guidelines

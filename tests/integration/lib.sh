@@ -77,6 +77,14 @@ configure() {
   jq "$1" "$source_copy/config/config.json" >"$HOME/.config/omarchy-qobuz/config.json"
 }
 
+# Only the session's own shell can be seen from inside its process namespace.
+restart_shell() {
+  pkill -x quickshell
+  while pgrep -x quickshell >/dev/null; do sleep 0.1; done
+  quickshell -n -p "$OMARCHY_PATH/shell" >>"$QOBUZ_TEST_SESSION/shell.log" 2>&1 &
+  for _ in {1..50}; do omarchy-shell omarchy-qobuz status >/dev/null 2>&1 && return; sleep 0.1; done
+}
+
 start_player() {
   "$QOBUZ_TESTS/mock_player.py" "$@" &
   player_pid=$!

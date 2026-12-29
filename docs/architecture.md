@@ -66,6 +66,10 @@ at it, so rows hold plain values and look the node up when clicked.
 sample rate aren't available from Quickshell. They are read when the panel opens,
 when an output changes while it is open, and when headphones may have gone.
 
+**An update needs a restart of the shell.** Omarchy reloads plugins by creating them
+again, but Qt 6.12 keeps the compiled QML. `runs_old_code` in `scripts/common.sh`
+compares the last update with the shell's start, for the updater and the doctor.
+
 ## Untrusted data
 
 Metadata comes from the player and, behind it, the network.

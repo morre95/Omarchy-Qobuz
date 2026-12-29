@@ -46,6 +46,9 @@ check "doctor finds no errors" omarchy-qobuz doctor
 
 plugin=$config/omarchy/plugins/morre95.qobuz
 git -C "$plugin" remote set-url origin "$source_copy" 2>/dev/null || git -C "$plugin" remote add origin "$source_copy"
+check "doctor finds a new installation up to date" bash -c "! omarchy-qobuz doctor | grep -q 'before the last update'"
+sed -i 's/      version: manifest/      marker: "new code", version: manifest/' "$source_copy/plugin/Service.qml"
+sleep 1 # git and ps count in whole seconds
 jq '.version = "9.9.9"' "$source_copy/manifest.json" >"$source_copy/m" && mv "$source_copy/m" "$source_copy/manifest.json"
 git -C "$source_copy" commit -qam "New version"
 echo "// mine" >>"$plugin/plugin/lib/Audio.js"
@@ -54,7 +57,11 @@ check "update keeps local changes" grep -q "// mine" "$plugin/plugin/lib/Audio.j
 exits "uninstall refuses to delete local changes unasked" 1 "$plugin/uninstall.sh" --unattended
 git -C "$plugin" checkout -q plugin/lib/Audio.js
 check "updates" "$plugin/update.sh"
-is "runs the new version" "omarchy-qobuz 9.9.9" omarchy-qobuz version
+is "installs the new version" "omarchy-qobuz 9.9.9" omarchy-qobuz version
+check "doctor says that the shell runs the old code" bash -c "omarchy-qobuz doctor | grep -q 'before the last update'"
+restart_shell
+is "a restarted shell runs the new code" "new code" status_field .marker
+check "doctor is content again" bash -c "! omarchy-qobuz doctor | grep -q 'before the last update'"
 is "update keeps the settings" "33" jq .bar.maxLength "$config/omarchy-qobuz/config.json"
 
 before=$(snapshot)
