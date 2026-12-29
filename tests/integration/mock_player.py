@@ -1,8 +1,9 @@
 #!/usr/bin/python3
 """A stand-in MPRIS player that behaves the way ZBQ does.
 
-Like ZBQ it reports Shuffle, LoopStatus and Volume as constants and hands out a
-new track id each time it publishes metadata. Control it over the bus through
+Like ZBQ it reports Shuffle, LoopStatus and Volume as constants, hands out a new
+track id each time it publishes metadata, and with --lag reports that it was
+paused or resumed only after a while. Control it over the bus through
 the org.omarchyqobuz.Mock interface on the same object.
 """
 
@@ -28,15 +29,17 @@ TRACKS = [
 
 
 class MockPlayer(dbus.service.Object):
-    def __init__(self, bus, identity, desktop_entry, art, length):
+    def __init__(self, bus, identity, desktop_entry, art, length, lag):
         super().__init__(bus, PATH)
         self.identity = identity
         self.desktop_entry = desktop_entry
         self.art = art
         self.fixed_length = length
+        self.lag = lag
         self.index = 0
         self.sequence = 0
         self.status = "Stopped"
+        self.published_status = "Stopped"
         self.offset = 0.0
         self.since = time.monotonic()
         self.calls = []
@@ -66,7 +69,7 @@ class MockPlayer(dbus.service.Object):
 
     def player_properties(self):
         return {
-            "PlaybackStatus": self.status,
+            "PlaybackStatus": self.published_status,
             "LoopStatus": "None",
             "Shuffle": False,
             "Rate": 1.0,
@@ -91,7 +94,12 @@ class MockPlayer(dbus.service.Object):
         self.offset = 0.0 if status == "Stopped" else self.position()
         self.since = time.monotonic()
         self.status = status
+        GLib.timeout_add(self.lag, self.publish_status)
+
+    def publish_status(self):
+        self.published_status = self.status
         self.publish("PlaybackStatus", "Metadata")
+        return GLib.SOURCE_REMOVE
 
     def change_track(self, step):
         self.index = (self.index + step) % len(TRACKS)
@@ -201,6 +209,7 @@ def parse_arguments():
     parser.add_argument("--desktop-entry", default="lol.zbq.ZBQ")
     parser.add_argument("--art", action="append", default=[], help="a cover URL; repeat for one per track")
     parser.add_argument("--length", type=int, help="seconds, for every track")
+    parser.add_argument("--lag", type=int, default=0, help="milliseconds")
     parser.add_argument("--status", default="Stopped", choices=["Playing", "Paused", "Stopped"])
     return parser.parse_args()
 
@@ -209,8 +218,8 @@ if __name__ == "__main__":
     arguments = parse_arguments()
     dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
     session = dbus.SessionBus()
-    player = MockPlayer(session, arguments.identity, arguments.desktop_entry, arguments.art, arguments.length)
-    player.status = arguments.status
+    player = MockPlayer(session, arguments.identity, arguments.desktop_entry, arguments.art, arguments.length, arguments.lag)
+    player.status = player.published_status = arguments.status
     name = dbus.service.BusName(f"{ROOT}.{arguments.bus}", session, do_not_queue=True)
     loop = GLib.MainLoop()
     loop.run()

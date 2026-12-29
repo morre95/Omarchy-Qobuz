@@ -56,6 +56,19 @@ start_player --status Paused
 is "picks up a restarted player" "paused" status_field .status
 kill "$other"
 
+# ZBQ takes up to 0.7 seconds to report a pause; nobody should have to wait.
+stop_player
+start_player --status Playing --lag 1500
+is "sees the slow player" "playing" status_field .status
+omarchy-qobuz play-pause
+check "shows a pause at once" test "$(status_field .status)" = paused
+omarchy-qobuz play-pause
+check "shows playing at once" test "$(status_field .status)" = playing
+omarchy-qobuz play-pause
+is "sends every press, whatever the player last reported" "Pause Play Pause" player_calls
+sleep 1.8
+is "ends up where the player is" "paused" status_field .status
+
 configure '.player.name = "qobine" | .player.command = ["no-such-player"]'
 is "a configured name replaces the known players" "not-running" status_field .status
 exits "launch explains a missing player" 4 omarchy-qobuz launch

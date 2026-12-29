@@ -14,10 +14,16 @@ Item {
   readonly property var player: Player.findPlayer(Mpris.players.values, config.player.name)
   readonly property bool running: player !== null
   readonly property string playerName: running ? Player.cleanText(player.identity) : ""
-  readonly property bool playing: running && player.isPlaying
-  readonly property string status: !running ? "not-running"
+  readonly property string reportedStatus: !running ? "not-running"
     : player.playbackState === MprisPlaybackState.Playing ? "playing"
     : player.playbackState === MprisPlaybackState.Paused ? "paused" : "stopped"
+
+  // What was last asked for, until the player reports it or time is up.
+  // ZBQ takes up to 0.7 seconds to report that it paused, and until then a
+  // second press would be answered from the state before the first.
+  property string requestedStatus: ""
+  readonly property string status: requestedStatus || reportedStatus
+  readonly property bool playing: status === "playing"
 
   // A stopped player may keep its last metadata; that is not a current track.
   readonly property var track: {
@@ -52,14 +58,25 @@ Item {
 
   function play() {
     if (!running || !player.canPlay) return false
-    player.play()
+    request("Play", "playing")
     return true
   }
 
   function pause() {
     if (!running || !player.canPause) return false
-    player.pause()
+    request("Pause", "paused")
     return true
+  }
+
+  // Not player.play() and player.pause(): those skip the call when the player
+  // last reported the wanted state, which may be the one before the last press.
+  // A stopped player may have nothing to play, so nothing is promised for it.
+  function request(method, wanted) {
+    Quickshell.execDetached(["busctl", "--user", "call", player.dbusName,
+      "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player", method])
+    if (reportedStatus === "stopped") return
+    requestedStatus = wanted
+    requestTimeout.restart()
   }
 
   function playPause() {
@@ -103,6 +120,16 @@ Item {
 
   function checkInstalled() {
     installedCheck.running = true
+  }
+
+  onReportedStatusChanged: {
+    if (reportedStatus === requestedStatus || !running) requestedStatus = ""
+  }
+
+  Timer {
+    id: requestTimeout
+    interval: 2000
+    onTriggered: root.requestedStatus = ""
   }
 
   onRunningChanged: {
