@@ -1,0 +1,199 @@
+#!/bin/bash
+
+# omarchy-qobuz: control the Qobuz player and its panel from the command line.
+# A thin client: the state and the actions live in the plugin (plugin/Service.qml)
+# and are reached over the Omarchy shell's IPC.
+
+set -euo pipefail
+
+root=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
+readonly root
+readonly PLUGIN_ID=morre95.qobuz
+
+# Exit codes, documented in the README.
+readonly EXIT_FAILURE=1 EXIT_USAGE=2 EXIT_NO_SHELL=3 EXIT_NO_PLAYER=4 EXIT_UNSUPPORTED=5
+
+usage() {
+  cat <<'USAGE'
+Usage: omarchy-qobuz <command> [arguments]
+
+Panel
+  toggle | open | close    Show or hide the music panel
+
+Player
+  launch                   Start the player, or bring its window to the front
+  play | pause | play-pause
+  next | previous
+  seek <position>          Go to 90, 1:30 or 1:02:03, or move by +10 or -10 seconds
+
+Sound
+  volume [value]           Print the system volume, or set it: up, down, +5, -5 or 50
+  mute                     Mute or unmute the audio output
+  devices [--json]         List the audio outputs
+
+Information
+  status [--json]          What the player and the sound are doing
+  metadata [--json]        The current track
+  history [--limit <n>] [--json]
+                           Tracks listened to, if the history is switched on
+
+Maintenance
+  theme reload             Apply the current Omarchy theme again
+  restart                  Reload the plugin; the Omarchy shell keeps running
+  doctor                   Check the installation and suggest fixes
+  version | help
+USAGE
+}
+
+die() {
+  local code=$1
+  shift
+  printf 'omarchy-qobuz: %s\n' "$*" >&2
+  exit "$code"
+}
+
+usage_error() {
+  die "$EXIT_USAGE" "$* (see: omarchy-qobuz help)"
+}
+
+expect_no_arguments() {
+  (( $# == 1 )) || usage_error "$1 takes no arguments"
+}
+
+# Calls the plugin and prints its JSON answer; exits on an error answer.
+call() {
+  local reply
+  reply=$(omarchy-shell omarchy-qobuz "$@" 2>&1) || true
+  case $reply in
+    "{"*) ;;
+    "Target not found.") die "$EXIT_NO_SHELL" "the plugin is not loaded. Enable it with: omarchy plugin enable $PLUGIN_ID" ;;
+    *) die "$EXIT_NO_SHELL" "cannot reach the Omarchy shell: ${reply:-no answer}" ;;
+  esac
+  if jq -e .success <<<"$reply" >/dev/null; then
+    printf '%s\n' "$reply"
+    return
+  fi
+  local message
+  message=$(jq -r .error.message <<<"$reply")
+  case $(jq -r .error.code <<<"$reply") in
+    PLAYER_NOT_RUNNING) die "$EXIT_NO_PLAYER" "$message. Start it with: omarchy-qobuz launch" ;;
+    NOT_SUPPORTED) die "$EXIT_UNSUPPORTED" "$message" ;;
+    INVALID_ARGUMENT) die "$EXIT_USAGE" "$message" ;;
+    *) die "$EXIT_FAILURE" "$message" ;;
+  esac
+}
+
+act() {
+  call "$@" >/dev/null
+}
+
+panel() {
+  local reply
+  reply=$(omarchy-shell shell "$1" "$PLUGIN_ID" 2>&1) || die "$EXIT_NO_SHELL" "cannot reach the Omarchy shell: $reply"
+  [[ $reply != "unknown" ]] || die "$EXIT_NO_SHELL" "the plugin is not on the bar. Add it with: omarchy plugin enable $PLUGIN_ID"
+}
+
+launch() {
+  local status program
+  status=$(call status)
+  program=$(jq -r '.data.player.command[0]' <<<"$status")
+  if jq -e '.data.status == "not-running"' <<<"$status" >/dev/null && ! command -v -- "$program" >/dev/null; then
+    die "$EXIT_NO_PLAYER" "the player command '$program' was not found. Install a player, or set player.command in the configuration"
+  fi
+  act launch
+}
+
+seek() {
+  (( $# == 1 )) || usage_error "seek takes one position"
+  act seek "$1"
+}
+
+volume() {
+  case $# in
+    0) call status | jq -r '.data.audio.volume // "unknown"' ;;
+    1) act volume "$1" ;;
+    *) usage_error "volume takes one value" ;;
+  esac
+}
+
+# Prints a query's answer as JSON with --json, and through a jq filter without.
+show() {
+  local query=$1 json_filter=$2 text_filter=$3 reply
+  shift 3
+  [[ $# == 0 || $* == "--json" ]] || usage_error "unexpected argument: $*"
+  reply=$(call "$query")
+  if (( $# )); then
+    jq "$json_filter" <<<"$reply"
+  else
+    jq -r "$text_filter" <<<"$reply"
+  fi
+}
+
+readonly CLOCK='def two: tostring | if length < 2 then "0" + . else . end;
+  def clock: floor | if . >= 3600
+    then "\(. / 3600 | floor):\(. / 60 % 60 | two):\(. % 60 | two)"
+    else "\(. / 60 | floor):\(. % 60 | two)" end;'
+
+status() {
+  show status .data "$CLOCK"' .data |
+    "Status:  \(.status)",
+    (if .player.name != "" then "Player:  \(.player.name)" else empty end),
+    (.track // empty |
+      "Track:   \([.artist, .title] | map(select(. != "")) | join(" — "))",
+      (if .album != "" then "Album:   \(.album)" else empty end),
+      (if .duration > 0 then "Time:    \(.position | clock) / \(.duration | clock)" else empty end)),
+    "Output:  \(if .audio.output == "" then "none" else .audio.output end)",
+    (if .audio.volume then "Volume:  \(.audio.volume)%\(if .audio.muted then " (muted)" else "" end)" else empty end),
+    (.configErrors[] | "Config:  \(.)")' "$@"
+}
+
+metadata() {
+  show status .data.track "$CLOCK"' .data.track // {} | to_entries[]
+    | select(.value != "" and .key != "position")
+    | "\(.key): \(if .key == "duration" then .value | clock else .value end)"' "$@"
+}
+
+devices() {
+  act refresh
+  # The plugin reads the devices in the background; that takes a moment.
+  for _ in {1..20}; do
+    [[ $(call devices | jq .reading) == "true" ]] || break
+    sleep 0.05
+  done
+  show devices .data '.data[] | [
+      (if .active then "*" else " " end), .label,
+      (if .connection != "" then "(\(.connection))" else empty end),
+      (if .rate then "\(.rate / 1000) kHz" else empty end)
+    ] | join(" ")' "$@"
+}
+
+theme() {
+  [[ $* == "reload" ]] || usage_error "theme takes one action: reload"
+  omarchy theme refresh
+}
+
+restart() {
+  omarchy-shell shell reloadPlugins || die "$EXIT_NO_SHELL" "cannot reach the Omarchy shell"
+}
+
+main() {
+  command -v omarchy-shell jq >/dev/null || die "$EXIT_NO_SHELL" "this command needs Omarchy 4 and jq"
+  local command=${1:-help}
+  case $command in
+    toggle) expect_no_arguments "$@"; panel toggle ;;
+    open) expect_no_arguments "$@"; panel summon ;;
+    close) expect_no_arguments "$@"; panel hide ;;
+    launch) expect_no_arguments "$@"; launch ;;
+    play | pause | next | previous | mute) expect_no_arguments "$@"; act "$command" ;;
+    play-pause) expect_no_arguments "$@"; act playPause ;;
+    restart) expect_no_arguments "$@"; restart ;;
+    doctor) expect_no_arguments "$@"; exec "$root/scripts/doctor.sh" ;;
+    version | --version) expect_no_arguments "$@"; jq -r '"omarchy-qobuz \(.version)"' "$root/manifest.json" ;;
+    help | --help | -h) usage ;;
+    history) shift; exec "$root/plugin/scripts/history.py" list "$@" ;;
+    seek | volume | status | metadata | devices | theme) shift; "$command" "$@" ;;
+    *) usage_error "unknown command: $command" ;;
+  esac
+}
+
+main "$@"
