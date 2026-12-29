@@ -168,6 +168,10 @@ Start with `omarchy-qobuz doctor`. Then see
 Both are also in `~/.config/omarchy/plugins/morre95.qobuz/`, so you don't need to
 keep your checkout.
 
+The uninstaller leaves ZBQ in place.
+[docs/installation.md](docs/installation.md#the-player) lists the files to delete
+if you want that gone too.
+
 ## Roadmap
 
 - **0.1.0**: bar widget, panel, command line, installer.

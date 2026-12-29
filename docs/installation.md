@@ -59,6 +59,12 @@ can't prove who made the file. The script adds:
 
 Remove those files to uninstall ZBQ. The uninstaller leaves them alone.
 
+## Moving to another computer
+
+Copy `~/.config/omarchy-qobuz/` to the other computer, before or after you install
+there, to bring your settings and hooks along. The installer keeps a configuration
+that already exists.
+
 ## Updating
 
 ```bash
