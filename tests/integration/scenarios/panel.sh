@@ -76,4 +76,12 @@ is "opens on the first screen" open panel_at 200
 is "and only there" closed panel_at 2120
 omarchy-qobuz close
 is "closes with two screens" closed panel_at 200
+
+omarchy-qobuz open
+is "is open before a restart" open panel_at 200
+omarchy-qobuz restart
+is "a restart closes the panel" closed panel_at 200
+is "and the plugin comes back" "ZBQ" status_field .player.name
+omarchy-qobuz open
+is "with a panel that opens" open panel_at 200
 finish

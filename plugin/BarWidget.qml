@@ -14,6 +14,9 @@ Panel {
   manageIpc: false
 
   readonly property var service: bar && bar.shell ? bar.shell.serviceFor(moduleName) : null
+  // The panel's own reference. When the plugin reloads, the shell takes the
+  // service away before the widget, and the panel is still fading out.
+  property var panelService: null
   readonly property var music: service ? service.music : null
   readonly property var track: music ? music.track : null
   readonly property string label: track ? Player.barLabel(track, service.config.bar) : ""
@@ -60,6 +63,8 @@ Panel {
     return lines.join("\n")
   }
 
+  onServiceChanged: if (service) panelService = service
+
   onOpenedChanged: {
     if (!service) return
     service.audio.watching = opened
@@ -104,7 +109,7 @@ Panel {
       anchors.fill: parent
       bar: root.bar
       strings: translations
-      service: root.service
+      service: root.panelService
       maxHeight: popup.fittedContentHeight(popup.screenH) - popup.verticalContentInset
       onCloseRequested: root.close()
       onTabRequested: function(direction) { root.switchPanel(direction) }
