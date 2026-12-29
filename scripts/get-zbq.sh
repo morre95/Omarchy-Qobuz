@@ -49,9 +49,13 @@ curl -fsSL -o checksum "$base/$name.sha256"
 echo "$(cut -d' ' -f1 checksum)  $name" | sha256sum --check --quiet || fail "the checksum does not match; nothing was installed"
 
 chmod +x "$name"
-"./$name" --appimage-extract '*.png' >/dev/null
-icon=$(find squashfs-root -name "$APP_ID.png" -type f -size +0 | sort | tail -n 1)
-[[ -z $icon ]] || cp "$icon" "$DATA_HOME/icons/hicolor/256x256/apps/$APP_ID.png"
+icon=usr/share/icons/hicolor/256x256/apps/$APP_ID.png
+"./$name" --appimage-extract "$icon" >/dev/null
+if [[ -f squashfs-root/$icon ]]; then
+  cp "squashfs-root/$icon" "$DATA_HOME/icons/hicolor/256x256/apps/$APP_ID.png"
+else
+  echo "Warning: the AppImage holds no icon where one was expected" >&2
+fi
 mv "$name" "$APP_DIR/ZBQ.AppImage"
 ln -sfn "$APP_DIR/ZBQ.AppImage" "$LINK"
 cat >"$DATA_HOME/applications/$APP_ID.desktop" <<DESKTOP
