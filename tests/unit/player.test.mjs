@@ -135,3 +135,22 @@ test("parseSeek reads positions, clocks and offsets", () => {
   assert.deepEqual(Player.parseSeek("-10"), { offset: -10 })
   for (const text of ["", "abc", "1:75", "1.5", "--3", "1;ls", "99999999"]) assert.equal(Player.parseSeek(text), null)
 })
+
+test("dropsSeeks knows that ZBQ only seeks in local files", () => {
+  const streamed = { url: "https://open.qobuz.com/track/1" }
+  assert.equal(Player.dropsSeeks(zbq, streamed), true)
+  assert.equal(Player.dropsSeeks(zbq, { url: "" }), false)
+  assert.equal(Player.dropsSeeks(qbz, streamed), false)
+})
+
+describe("positionCorrection", () => {
+  test("follows a jump in either direction", () => {
+    assert.equal(Player.positionCorrection("x 90000000\n", 30), 60)
+    assert.equal(Player.positionCorrection("x 5000000\n", 30), -25)
+  })
+
+  test("leaves rounding and unreadable answers alone", () => {
+    assert.equal(Player.positionCorrection("x 29000000\n", 30.4), 0)
+    for (const output of ["", "s \"x\"", "x -1"]) assert.equal(Player.positionCorrection(output, 30), 0)
+  })
+})

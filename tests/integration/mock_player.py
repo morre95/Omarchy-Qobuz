@@ -3,8 +3,9 @@
 
 Like ZBQ it reports Shuffle, LoopStatus and Volume as constants, hands out a new
 track id each time it publishes metadata, and with --lag reports that it was
-paused or resumed only after a while. Control it over the bus through
-the org.omarchyqobuz.Mock interface on the same object.
+paused or resumed only after a while. It streams, and so has links and drops
+seeks without a word, unless --local makes it play local files. Control it over
+the bus through the org.omarchyqobuz.Mock interface on the same object.
 """
 
 import argparse
@@ -29,13 +30,14 @@ TRACKS = [
 
 
 class MockPlayer(dbus.service.Object):
-    def __init__(self, bus, identity, desktop_entry, art, length, lag):
+    def __init__(self, bus, identity, desktop_entry, art, length, lag, local):
         super().__init__(bus, PATH)
         self.identity = identity
         self.desktop_entry = desktop_entry
         self.art = art
         self.fixed_length = length
         self.lag = lag
+        self.local = local
         self.index = 0
         self.sequence = 0
         self.status = "Stopped"
@@ -61,8 +63,9 @@ class MockPlayer(dbus.service.Object):
             "xesam:title": title,
             "xesam:artist": dbus.Array(artists, signature="s"),
             "xesam:album": album,
-            "xesam:url": f"https://open.qobuz.com/track/{self.index + 1}",
         }
+        if not self.local:
+            data["xesam:url"] = f"https://open.qobuz.com/track/{self.index + 1}"
         if self.art:
             data["mpris:artUrl"] = self.art[self.index % len(self.art)]
         return dbus.Dictionary(data, signature="sv")
@@ -108,9 +111,14 @@ class MockPlayer(dbus.service.Object):
         self.since = time.monotonic()
         self.publish("Metadata")
 
-    def seek_to(self, seconds):
+    def move_to(self, seconds):
         self.offset = max(0.0, min(seconds, self.length()))
         self.since = time.monotonic()
+
+    def seek_to(self, seconds):
+        if not self.local:
+            return
+        self.move_to(seconds)
         self.Seeked(dbus.Int64(int(self.offset * 1_000_000)))
 
     @dbus.service.method(PROPERTIES, in_signature="ss", out_signature="v")
@@ -195,6 +203,11 @@ class MockPlayer(dbus.service.Object):
     def Calls(self):
         return " ".join(self.calls)
 
+    @dbus.service.method(MOCK, in_signature="u")
+    def Jump(self, seconds):
+        """What a seek in ZBQ's own window does to a stream: no signal."""
+        self.move_to(seconds)
+
     @dbus.service.method(MOCK)
     def Republish(self):
         """What ZBQ does when a cover arrives: same track, new track id."""
@@ -210,6 +223,7 @@ def parse_arguments():
     parser.add_argument("--art", action="append", default=[], help="a cover URL; repeat for one per track")
     parser.add_argument("--length", type=int, help="seconds, for every track")
     parser.add_argument("--lag", type=int, default=0, help="milliseconds")
+    parser.add_argument("--local", action="store_true", help="play local files instead of streaming")
     parser.add_argument("--status", default="Stopped", choices=["Playing", "Paused", "Stopped"])
     return parser.parse_args()
 
@@ -218,7 +232,7 @@ if __name__ == "__main__":
     arguments = parse_arguments()
     dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
     session = dbus.SessionBus()
-    player = MockPlayer(session, arguments.identity, arguments.desktop_entry, arguments.art, arguments.length, arguments.lag)
+    player = MockPlayer(session, arguments.identity, arguments.desktop_entry, arguments.art, arguments.length, arguments.lag, arguments.local)
     player.status = player.published_status = arguments.status
     name = dbus.service.BusName(f"{ROOT}.{arguments.bus}", session, do_not_queue=True)
     loop = GLib.MainLoop()

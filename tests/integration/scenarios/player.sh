@@ -32,12 +32,8 @@ is "shows the title" "So What" status_field .track.title
 is "links to the track" "https://open.qobuz.com/track/1" status_field .track.url
 omarchy-qobuz play-pause
 is "play-pause pauses" "paused" status_field .status
-omarchy-qobuz seek 1:30
-is "seeks to a position" "90" status_field '.track.position | round'
-omarchy-qobuz seek -30
-is "seeks by an offset" "60" status_field '.track.position | round'
-omarchy-qobuz seek 99:59
-is "does not seek past the end" "545" status_field '.track.position | round'
+is "offers no seeking in streamed music" "false" status_field .capabilities.seek
+exits "refuses to seek in streamed music" 5 omarchy-qobuz seek 1:30
 exits "a bad position is refused" 2 omarchy-qobuz seek '$(reboot)'
 omarchy-qobuz next
 is "next changes the track" "Blue in Green" status_field .track.title
@@ -55,6 +51,16 @@ is "notices that the player quit" "not-running" status_field .status
 start_player --status Paused
 is "picks up a restarted player" "paused" status_field .status
 kill "$other"
+
+stop_player
+start_player --local --status Paused
+is "offers seeking in local files" "true" status_field .capabilities.seek
+omarchy-qobuz seek 1:30
+is "seeks to a position" "90" status_field '.track.position | round'
+omarchy-qobuz seek -30
+is "seeks by an offset" "60" status_field '.track.position | round'
+omarchy-qobuz seek 99:59
+is "does not seek past the end" "545" status_field '.track.position | round'
 
 # ZBQ takes up to 0.7 seconds to report a pause; nobody should have to wait.
 stop_player

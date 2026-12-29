@@ -42,7 +42,8 @@ Item {
   }
   readonly property string trackKey: Player.trackKey(track)
 
-  readonly property bool canSeek: running && player.canSeek && player.positionSupported && !!track && track.duration > 0
+  readonly property bool canSeek: running && player.canSeek && player.positionSupported
+    && !!track && track.duration > 0 && !Player.dropsSeeks(player, track)
   readonly property bool canGoNext: running && player.canGoNext
   readonly property bool canGoPrevious: running && player.canGoPrevious
   readonly property bool canTogglePlaying: running && (playing ? player.canPause : player.canPlay)
@@ -52,8 +53,22 @@ Item {
   property bool installed: true
   property bool starting: false
 
+  // Quickshell counts on from the last position it was told, and ZBQ tells
+  // nobody when streamed music is moved in its own window.
+  property real positionCorrection: 0
+
   function position() {
-    return running && player.positionSupported ? Math.max(0, player.position) : 0
+    if (!running || !player.positionSupported) return 0
+    var seconds = Math.max(0, player.position + positionCorrection)
+    return track && track.duration > 0 ? Math.min(track.duration, seconds) : seconds
+  }
+
+  function checkPosition() {
+    if (running && player.positionSupported) positionCheck.running = true
+  }
+
+  function busctl(verb, member) {
+    return ["busctl", "--user", verb, player.dbusName, "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player", member]
   }
 
   function play() {
@@ -72,8 +87,7 @@ Item {
   // last reported the wanted state, which may be the one before the last press.
   // A stopped player may have nothing to play, so nothing is promised for it.
   function request(method, wanted) {
-    Quickshell.execDetached(["busctl", "--user", "call", player.dbusName,
-      "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player", method])
+    Quickshell.execDetached(busctl("call", method))
     if (reportedStatus === "stopped") return
     requestedStatus = wanted
     requestTimeout.restart()
@@ -130,6 +144,20 @@ Item {
     id: requestTimeout
     interval: 2000
     onTriggered: root.requestedStatus = ""
+  }
+
+  Process {
+    id: positionCheck
+    command: root.running ? root.busctl("get-property", "Position") : []
+    stdout: StdioCollector {
+      onStreamFinished: if (root.running) root.positionCorrection = Player.positionCorrection(text, root.player.position)
+    }
+    stderr: StdioCollector {}
+  }
+
+  Connections {
+    target: root.player
+    function onPositionChanged() { root.positionCorrection = 0 }
   }
 
   onRunningChanged: {

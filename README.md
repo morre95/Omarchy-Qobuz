@@ -77,7 +77,7 @@ Move the widget like any other: `omarchy bar move morre95.qobuz --section right`
 | Key | Result |
 | --- | --- |
 | `Space` or `Enter` | Play or pause |
-| `Left` / `Right` | Seek 5 seconds |
+| `Left` / `Right` | Seek 5 seconds, where the player supports it |
 | `Up` / `Down` | Volume |
 | `n` / `p` | Next or previous track |
 | `m` | Mute |
@@ -93,7 +93,7 @@ adds it later. The media keys on your keyboard already work through Omarchy.
 omarchy-qobuz toggle            # also: open, close
 omarchy-qobuz launch            # start the player, or show its window
 omarchy-qobuz play-pause        # also: play, pause, next, previous
-omarchy-qobuz seek 1:30         # or 90, +10, -10
+omarchy-qobuz seek 1:30         # or 90, +10, -10; local files only with ZBQ
 omarchy-qobuz volume up         # or down, 50, +5, -5; alone it prints the volume
 omarchy-qobuz mute
 omarchy-qobuz status --json     # also: metadata, devices, history
@@ -137,12 +137,14 @@ bit-perfect playback. Nothing here changes PipeWire or DAC settings.
 | QBZ | Recognized, not tested. The project shut down in September 2026 |
 | Others | Set `player.name` and `player.command` |
 
-The integration was tested against the real ZBQ playing local files, which uses
-the same MPRIS code as streaming. Streaming from a signed-in Qobuz account has
-not been tested yet.
+The integration was tested against the real ZBQ, both streaming from a Qobuz
+account and playing local files.
 
 What ZBQ's MPRIS support means in practice:
 
+- **No seeking in streamed music.** ZBQ accepts the command and ignores it, so the
+  panel shows the progress without a handle. Seek in ZBQ's own window; the panel
+  follows. Local files can be seeked from here.
 - **No shuffle or repeat buttons.** ZBQ always reports both as off and ignores
   attempts to change them. Use its own window.
 - **It appears in the bar once you have signed in**, not when its window opens.

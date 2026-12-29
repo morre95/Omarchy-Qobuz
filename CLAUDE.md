@@ -42,6 +42,9 @@ player over MPRIS, with a Bash command line and installer. Read
 - ZBQ reports play and pause up to 0.7 s late, always reports volume 1.0, shuffle
   off and loop none, and changes `mpris:trackid` for the same track. The mock
   player copies this; keep it that way.
+- ZBQ drops seeks in streamed music while reporting `CanSeek`, and sends no `Seeked`
+  when the user moves it in ZBQ's window. Quickshell shows the wanted position as if
+  the seek had worked. Local files (no `xesam:url`) behave.
 - Quickshell's `MprisPlayer.play()` does nothing if the last reported state is
   already "playing".
 - Qt has a `Color` type of its own. Use `Commons.Color`.

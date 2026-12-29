@@ -105,5 +105,5 @@ player_calls() {
 }
 
 player_does() {
-  busctl --user call org.mpris.MediaPlayer2.lol.zbq.ZBQ /org/mpris/MediaPlayer2 "$1" "$2" >/dev/null
+  busctl --user call org.mpris.MediaPlayer2.lol.zbq.ZBQ /org/mpris/MediaPlayer2 "$@" >/dev/null
 }

@@ -98,6 +98,23 @@ function trackKey(track) {
   return JSON.stringify([track.url || "", track.title, track.artist, track.album, Math.round(track.duration || 0)])
 }
 
+// ZBQ accepts a seek in streamed music and then drops it: it works out where to
+// go from the length its engine for local files knows, which is zero for a
+// stream. Only streamed tracks have a link.
+function dropsSeeks(player, track) {
+  return hasBusName(player, "lol.zbq.ZBQ") && !!track.url
+}
+
+// How many seconds the shown position is off, given what busctl printed for the
+// player's own. ZBQ rounds to whole seconds and updates once a second, so a
+// difference below two seconds is no jump.
+function positionCorrection(output, shown) {
+  var match = /^x (\d+)\s*$/.exec(output)
+  if (!match) return 0
+  var difference = Number(match[1]) / 1000000 - shown
+  return Math.abs(difference) < 2 ? 0 : difference
+}
+
 // "90", "1:30" and "1:02:03" are positions; "+10" and "-10" are offsets.
 // Returns { offset } or { position } in seconds, or null.
 function parseSeek(text) {
@@ -121,6 +138,8 @@ if (typeof module !== "undefined") {
     safeArtUrl: safeArtUrl,
     safeTrackUrl: safeTrackUrl,
     trackKey: trackKey,
+    dropsSeeks: dropsSeeks,
+    positionCorrection: positionCorrection,
     parseSeek: parseSeek
   }
 }

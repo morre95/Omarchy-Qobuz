@@ -47,6 +47,13 @@ Media keys are handled by Omarchy, for every player. This project only controls
 your Qobuz player. ZBQ plays through a hidden Firefox, which can appear there as a
 player of its own.
 
+## I can't seek
+
+ZBQ ignores seeking from outside while it streams, so the panel only shows the
+progress, and `omarchy-qobuz seek` says that the player cannot. Seek in the player's
+window: an open panel catches up within two seconds. `omarchy-qobuz status` may show
+the old position until the panel is opened or the music is paused.
+
 ## There are no shuffle or repeat buttons
 
 ZBQ reports both as off whatever they are set to, and ignores changes, so buttons

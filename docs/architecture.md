@@ -48,6 +48,11 @@ needs no second process.
 **Players are matched exactly.** `auto` compares whole bus names. A substring match
 could take a browser tab about Qobuz for the player.
 
+**The open panel asks for the position.** Quickshell counts on from the last position
+it was told, and ZBQ sends no signal when streamed music is moved in its own window.
+`checkPosition()` reads the real one every two seconds while the panel is open, and
+never otherwise.
+
 **Play and pause go straight to the bus.** ZBQ reports a pause up to 0.7 seconds
 late, and Quickshell's `play()` does nothing when the last report already says
 "playing". `MusicService` therefore remembers what was asked for until the player

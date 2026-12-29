@@ -50,8 +50,8 @@ key p
 is "p goes back" "So What" status_field .track.title
 key n
 is "n skips" "Blue in Green" status_field .track.title
-key -k Right
-is "Right seeks" "5" status_field '.track.position | round'
+player_does org.omarchyqobuz.Mock Jump u 200
+is "follows a jump made in the player's window" "200" status_field '.track.position | round'
 key -k Down
 is "Down lowers the volume" "50" omarchy-qobuz volume
 key m
@@ -84,4 +84,10 @@ is "a restart closes the panel" closed panel_at 200
 is "and the plugin comes back" "ZBQ" status_field .player.name
 omarchy-qobuz open
 is "with a panel that opens" open panel_at 200
+
+player_does org.mpris.MediaPlayer2 Quit
+start_player --local --status Paused
+is "takes over a player with local files" "true" status_field .capabilities.seek
+key -k Right
+is "Right seeks" "5" status_field '.track.position | round'
 finish

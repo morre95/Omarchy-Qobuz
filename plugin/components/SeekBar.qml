@@ -12,7 +12,7 @@ Column {
   property real position: 0
 
   function readPosition() {
-    position = Math.min(duration, music.position())
+    position = music.position()
   }
 
   visible: duration > 0
@@ -29,6 +29,14 @@ Column {
     onTriggered: root.readPosition()
   }
 
+  Timer {
+    interval: 2000
+    repeat: true
+    triggeredOnStart: true
+    running: root.visible
+    onTriggered: root.music.checkPosition()
+  }
+
   Connections {
     target: root.music.player
     function onPositionChanged() { root.readPosition() }
@@ -37,6 +45,7 @@ Column {
   Connections {
     target: root.music
     function onTrackKeyChanged() { root.readPosition() }
+    function onPositionCorrectionChanged() { root.readPosition() }
   }
 
   PanelSlider {
@@ -50,6 +59,14 @@ Column {
     onReleased: function(value) {
       if (root.music.seekTo(value)) root.position = value
     }
+  }
+
+  // Without a handle the slider is a plain progress line.
+  Binding {
+    target: slider
+    property: "knobSize"
+    value: 0
+    when: !root.music.canSeek
   }
 
   Item {
