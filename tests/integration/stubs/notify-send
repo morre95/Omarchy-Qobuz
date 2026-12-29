@@ -1,0 +1,4 @@
+#!/bin/bash
+# Records the notification and whether the real program accepted it.
+/usr/bin/notify-send "$@"
+printf '%s|%s\n' "$?" "${*: -2}" >>"$QOBUZ_TEST_SESSION/notifications"

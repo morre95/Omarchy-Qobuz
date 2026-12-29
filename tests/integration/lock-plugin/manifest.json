@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "test.lock",
+  "name": "Test lock",
+  "version": "1.0.0",
+  "author": "omarchy-qobuz",
+  "description": "Stands in for the lock screen, which only a password can open",
+  "kinds": ["service"],
+  "entryPoints": { "service": "Service.qml" },
+  "omarchy": { "clonedFrom": "omarchy.lock" }
+}

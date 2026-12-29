@@ -1,0 +1,4 @@
+#!/bin/bash
+# Starts the program directly; there is no systemd in the test session.
+[[ $1 == "--" ]] && shift
+exec "$@"

@@ -1,0 +1,3 @@
+#!/bin/bash
+# "Installed" only while the test says so, and then a stand-in for the player.
+exec "$QOBUZ_TESTS/mock_player.py" "$@"
