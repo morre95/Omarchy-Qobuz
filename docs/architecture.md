@@ -2,12 +2,16 @@
 
 Omarchy-Qobuz is a third-party plugin for the Omarchy shell, one long-lived
 Quickshell process. It adds no daemon, no systemd unit and no window of its own.
+The optional [native player](native-player.md) runs separately and occupies
+the same MPRIS position as ZBQ in this diagram. It also serves a local
+library channel.
 
 ```
  ZBQ ──MPRIS──▶ ┌─────────────── Omarchy shell ───────────────┐
                 │ Service.qml                                 │
  PipeWire ────▶ │  ├─ ConfigService      config.json          │
                 │  ├─ MusicService       the player           │
+ Rust ─socket─▶ │  ├─ LibraryService     catalogue and queue  │
                 │  ├─ AudioService       the outputs          │
                 │  └─ AutomationService  events ──▶ hooks,    │
                 │        ▲                          history,  │
@@ -24,6 +28,7 @@ Quickshell process. It adds no daemon, no systemd unit and no window of its own.
 | Path | Responsibility |
 | --- | --- |
 | `manifest.json` | Tells Omarchy what the plugin contains |
+| `player/src/` | Native Rust player, local index, playback worker and socket |
 | `plugin/Service.qml` | Puts the services together and answers IPC calls |
 | `plugin/services/` | State and actions. The only code that talks to MPRIS and PipeWire |
 | `plugin/lib/` | Decisions as plain JavaScript functions, tested in Node |
@@ -74,6 +79,21 @@ when an output changes while it is open, and when headphones may have gone.
 **An update needs a restart of the shell.** Omarchy reloads plugins by creating them
 again, but Qt 6.12 keeps the compiled QML. `runs_old_code` in `scripts/common.sh`
 compares the last update with the shell's start, for the updater and the doctor.
+
+## Native library
+
+Only the selected native MPRIS player activates `LibraryService.qml`.
+It connects once per shell to `$XDG_RUNTIME_DIR/omarchy-qobuz-player.sock`
+(mode 0600). The [socket server](../player/src/socket.rs) sends newline-delimited
+JSON snapshots on connect and change. A background scan reads metadata for
+the supplied files or directories. The panel groups and searches these records
+with [Library.js](../plugin/lib/Library.js). Playback and seeking stay on MPRIS.
+
+The worker accepts `replace` and `append` with catalogue IDs, never paths from
+the shell. It checks the queue revision and indices for `move`, `remove`,
+`jump` and `clear`. This distinguishes duplicate entries and prevents a delayed
+edit from changing the wrong row. A refresh updates the catalogue independently.
+A missing ID keeps its row in the queue until removed or skipped.
 
 ## Untrusted data
 

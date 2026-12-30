@@ -67,12 +67,25 @@ is "announces the disconnect" "1" happened "headphones-disconnected"
 omarchy-qobuz next
 sleep 0.6
 is "a skipped track is not in the history" "[]" omarchy-qobuz history --json
+is "changing tracks while paused is not a skip" "[]" omarchy-qobuz history --skips --json
+stop_player
+is "the paused player disconnected" "1" happened "player-disconnected"
+start_player --status Playing
+is "starts the first track again" playing status_field .status
+sleep 0.8
+omarchy-qobuz next
+is "an explicit early Next records a skip" "https://open.qobuz.com/track/1" \
+  bash -c 'omarchy-qobuz history --skips --json | jq -r ".[].track_url"'
+is "a skip never counts as a play" "[]" omarchy-qobuz history --json
+omarchy-qobuz pause
+sleep 0.4
+is "records only the explicit skip" "1" bash -c 'omarchy-qobuz history --skips --json | jq length'
 exits "history checks its limit" 2 omarchy-qobuz history --limit 0
 
 echo gruvbox >"$HOME/.local/state/omarchy/current/theme.name"
 is "announces a new theme" "1" happened "theme-changed"
 stop_player
-is "announces that the player quit" "1" happened "player-disconnected"
+is "announces that the player quit" "2" happened "player-disconnected"
 
 # Half of a two-second track is enough to have listened to it.
 start_player --status Playing --length 2

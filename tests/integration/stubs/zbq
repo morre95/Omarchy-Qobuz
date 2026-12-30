@@ -1,3 +1,7 @@
 #!/bin/bash
 # "Installed" only while the test says so, and then a stand-in for the player.
+if [[ ${1:-} == https://open.qobuz.com/playlist/* ]]; then
+  printf '%s\n' "$@" >"${QOBUZ_TEST_SESSION:?}/playlist-link"
+  exit 0
+fi
 exec "$QOBUZ_TESTS/mock_player.py" "$@"

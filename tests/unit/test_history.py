@@ -46,6 +46,22 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual(self.add().returncode, 0)
         self.assertEqual(self.plays(), [PLAY])
 
+    def test_skips_are_separate_and_require_a_boolean(self):
+        self.assertEqual(self.add(skipped=True).returncode, 0)
+        self.assertEqual(self.plays(), [])
+        self.assertEqual(self.plays("--skips"), [PLAY])
+        self.assertNotEqual(self.add(skipped="yes").returncode, 0)
+
+    def test_upgrades_a_version_one_database_without_losing_plays(self):
+        self.add()
+        with sqlite3.connect(self.database) as db:
+            db.execute("ALTER TABLE plays DROP COLUMN skipped")
+            db.execute("PRAGMA user_version=1")
+        db.close()
+        self.assertEqual(self.add(title="Next", skipped=True).returncode, 0)
+        self.assertEqual(self.plays(), [PLAY])
+        self.assertEqual(self.plays("--skips")[0]["title"], "Next")
+
     def test_lists_newest_first_up_to_the_limit(self):
         for offset in range(3):
             self.add(started_at=PLAY["started_at"] + offset)

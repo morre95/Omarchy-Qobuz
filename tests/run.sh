@@ -2,8 +2,9 @@
 
 # Runs every check. The groups don't depend on each other and run side by side.
 #
-#   tests/run.sh           everything
+#   tests/run.sh           plugin unit tests and desktop scenarios
 #   tests/run.sh --quick   without the scenarios that start a test session
+#   tests/run.sh --native  include the Rust workspace and playback scenario
 
 # shellcheck disable=SC2329 # group runs the checks by name
 
@@ -51,6 +52,12 @@ check_javascript() { node --test tests/unit/*.test.mjs; }
 check_python() { /usr/bin/python3 -m unittest discover -s tests/unit; }
 scenario() { tests/integration/with-session.sh "tests/integration/scenarios/$1.sh"; }
 
+check_native() {
+  cargo test --workspace --locked &&
+    cargo build --workspace --locked &&
+    tests/integration/with-session.sh bash tests/native/scenario.sh
+}
+
 results=$(mktemp -d)
 trap 'rm -rf "$results"' EXIT
 names=()
@@ -66,6 +73,9 @@ group json check_json
 group qml check_qml
 group javascript check_javascript
 group python check_python
+if [[ ${1:-} == "--native" ]]; then
+  group native check_native
+fi
 if [[ ${1:-} != "--quick" ]]; then
   for file in tests/integration/scenarios/*.sh; do
     file=${file##*/}

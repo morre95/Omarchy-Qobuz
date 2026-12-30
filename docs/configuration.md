@@ -13,9 +13,15 @@ so does an invalid one, which is then reported by `omarchy-qobuz status` and
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `name` | `"auto"` | Which player to follow. `auto` finds ZBQ, then QBZ. Anything else is matched exactly against a player's MPRIS bus name, identity or desktop entry |
+| `name` | `"auto"` | Which player to follow. `auto` finds ZBQ, then the [native player](native-player.md), then QBZ. Anything else is matched exactly against a player's MPRIS bus name, identity or desktop entry |
 | `command` | `["zbq"]` | How to start it: the program, then its arguments. No shell is involved, so `~` and `$HOME` are not expanded |
 | `autostart` | `false` | Start the player once after you log in |
+| `zbqPlaylists` | `false` | Show [cached Qobuz playlists](native-player.md#optional-zbq-playlist-links), offer [daily mix previews](native-player.md#daily-mix-previews) on demand and follow playback in ZBQ |
+
+For the [local library](native-player.md#start-from-the-panel), use
+`OmarchyQobuz` as the name and the native executable followed by `--library`
+in the command array. Add absolute paths to scan custom music folders.
+The native library keeps its bar entry while idle so you can select music.
 
 To use another player, start it and look up its name:
 
@@ -71,7 +77,7 @@ All `false` by default. See [automations.md](automations.md).
 | `resumeOnUnlock` | Resume what `pauseOnLock` paused |
 | `pauseOnDisconnect` | Pause when the headphones in use disappear |
 | `trackNotifications` | Notify when the track changes |
-| `listeningHistory` | Keep a local history |
+| `listeningHistory` | Record [local plays and early skips](automations.md#listening-history) and use matching Qobuz IDs to personalise daily mixes |
 | `hooks` | Run your own scripts on events |
 
 ## logging

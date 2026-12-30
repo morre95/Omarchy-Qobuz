@@ -34,8 +34,8 @@ Sound
 Information
   status [--json]          What the player and the sound are doing
   metadata [--json]        The current track
-  history [--limit <n>] [--json]
-                           Tracks listened to, if the history is switched on
+  history [--skips | --imported] [--limit <n>] [--json]
+                           List plays, skips or imported tracks
 
 Maintenance
   theme reload             Apply the current Omarchy theme again

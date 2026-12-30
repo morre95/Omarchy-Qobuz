@@ -42,7 +42,7 @@ Column {
     visible: text !== ""
     horizontalAlignment: Text.AlignHCenter
     wrapMode: Text.Wrap
-    text: root.situation === "idle" ? root.strings.t("pickSomething").arg(root.music.playerName)
+    text: root.situation === "idle" && root.music.canRaise ? root.strings.t("pickSomething").arg(root.music.playerName)
       : root.situation === "missing" ? root.strings.t("notInstalledHint").arg(root.command) : ""
     opacity: 0.7
     font.pixelSize: Style.font.bodySmall
@@ -50,11 +50,14 @@ Column {
 
   Button {
     anchors.horizontalCenter: parent.horizontalCenter
-    visible: root.situation === "idle" || root.situation === "stopped"
-    text: root.strings.t(root.situation === "idle" ? "openPlayer" : "start")
+    visible: root.situation === "stopped" || root.situation === "idle" && (root.music.canRaise || root.music.canTogglePlaying)
+    text: root.strings.t(root.situation !== "idle" ? "start" : root.music.canRaise ? "openPlayer" : "play")
     bordered: true
     foreground: root.bar.foreground
     fontFamily: root.bar.fontFamily
-    onClicked: root.music.launch()
+    onClicked: {
+      if (root.situation === "idle" && !root.music.canRaise) root.music.play()
+      else root.music.launch()
+    }
   }
 }

@@ -10,7 +10,7 @@ from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 SCHEMA = """
 CREATE TABLE plays (
     id INTEGER PRIMARY KEY,
@@ -21,6 +21,7 @@ CREATE TABLE plays (
     duration_ms INTEGER NOT NULL CHECK (duration_ms >= 0),
     played_ms INTEGER NOT NULL CHECK (played_ms >= 0),
     track_url TEXT NOT NULL,
+    skipped INTEGER NOT NULL DEFAULT 0 CHECK (skipped IN (0, 1)),
     created_at INTEGER NOT NULL DEFAULT (unixepoch()),
     UNIQUE (started_at, artist, title)
 );
@@ -49,6 +50,9 @@ def connect(path: Path) -> sqlite3.Connection:
             for statement in SCHEMA.split(";"):
                 connection.execute(statement)
             connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+        elif version == 1:
+            connection.execute("ALTER TABLE plays ADD COLUMN skipped INTEGER NOT NULL DEFAULT 0 CHECK (skipped IN (0, 1))")
+            connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         elif version != SCHEMA_VERSION:
             raise SystemExit(f"history: {path} was written by a newer version")
     return connection
@@ -67,7 +71,9 @@ def parse_play(text: str) -> dict:
     for field in NUMBER_FIELDS:
         if type(play.get(field)) is not int:
             raise SystemExit(f"history: {field} must be a whole number")
-    return {field: play[field][:MAX_TEXT_LENGTH] for field in TEXT_FIELDS} | {
+    if type(play.get("skipped", False)) is not bool:
+        raise SystemExit("history: skipped must be a boolean")
+    return {"skipped": play.get("skipped", False)} | {field: play[field][:MAX_TEXT_LENGTH] for field in TEXT_FIELDS} | {
         field: play[field] for field in NUMBER_FIELDS
     }
 
@@ -77,21 +83,37 @@ def add(text: str) -> None:
     with closing(connect(database_path())) as connection, connection:
         connection.execute(
             """INSERT OR IGNORE INTO plays
-                   (started_at, artist, title, album, duration_ms, played_ms, track_url)
-               VALUES (:started_at, :artist, :title, :album, :duration_ms, :played_ms, :track_url)""",
+                   (started_at, artist, title, album, duration_ms, played_ms, track_url, skipped)
+               VALUES (:started_at, :artist, :title, :album, :duration_ms, :played_ms, :track_url, :skipped)""",
             play,
         )
 
 
-def recent(limit: int) -> list[dict]:
+def imported_tracks(connection: sqlite3.Connection) -> list[dict]:
+    """Optional one-time snapshot. Never infer play times or play counts."""
+    if not connection.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='zbq_recent'"
+    ).fetchone():
+        return []
+    rows = connection.execute(
+        """SELECT track_id, title, artist, album, observed_at
+           FROM zbq_recent ORDER BY position LIMIT 1000"""
+    )
+    return [dict(track_id=str(key), title=title, artist=artist, album=album, observed_at=stamp)
+            for key, title, artist, album, stamp in rows]
+
+
+def recent(limit: int, skips: bool = False, imported: bool = False) -> list[dict]:
     path = database_path()
     if not path.exists():
         return []
     with closing(connect(path)) as connection:
+        if imported:
+            return imported_tracks(connection)[:limit]
         rows = connection.execute(
             """SELECT started_at, artist, title, album, duration_ms, played_ms, track_url
-               FROM plays ORDER BY started_at DESC, id DESC LIMIT ?""",
-            (limit,),
+               FROM plays WHERE skipped = ? ORDER BY started_at DESC, id DESC LIMIT ?""",
+            (skips, limit),
         )
         return [dict(row) for row in rows]
 
@@ -105,24 +127,29 @@ def limit_argument(text: str) -> int:
 def main() -> None:
     parser = argparse.ArgumentParser(prog="omarchy-qobuz history", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("add").add_argument("play", help="the play as a JSON object")
+    commands.add_parser("add").add_argument("play", nargs="?", help="the play as a JSON object")
     listing = commands.add_parser("list")
     listing.add_argument("--limit", type=limit_argument, default=20)
     listing.add_argument("--json", action="store_true")
+    selection = listing.add_mutually_exclusive_group()
+    selection.add_argument("--skips", action="store_true", help="list early skips instead of plays")
+    selection.add_argument("--imported", action="store_true", help="list tracks from the one-time ZBQ snapshot")
     commands.add_parser("path")
     arguments = parser.parse_args()
 
     if arguments.command == "add":
-        add(arguments.play)
+        add(arguments.play if arguments.play is not None else os.environ.get("OMARCHY_QOBUZ_PLAY", ""))
     elif arguments.command == "path":
         print(database_path())
-    elif arguments.json:
-        json.dump(recent(arguments.limit), sys.stdout, ensure_ascii=False)
-        print()
     else:
-        for play in recent(arguments.limit):
-            started = datetime.fromtimestamp(play["started_at"]).strftime("%Y-%m-%d %H:%M")
-            print(f"{started}  {play['artist']} — {play['title']}")
+        rows = recent(arguments.limit, arguments.skips, arguments.imported)
+        if arguments.json:
+            json.dump(rows, sys.stdout, ensure_ascii=False)
+            print()
+        else:
+            for play in rows:
+                prefix = "ZBQ" if arguments.imported else datetime.fromtimestamp(play["started_at"]).strftime("%Y-%m-%d %H:%M")
+                print(f"{prefix}  {play['artist']} — {play['title']}")
 
 
 if __name__ == "__main__":

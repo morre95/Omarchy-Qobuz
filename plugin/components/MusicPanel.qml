@@ -19,9 +19,11 @@ PanelKeyCatcher {
 
   readonly property var music: service.music
   readonly property var audio: service.audio
+  readonly property var playing: music.followingZbq ? null : service.library.queue[service.library.current] || null
   readonly property var options: service.config.panel
 
   signal openPlayerRequested()
+  signal libraryRequested()
 
   implicitHeight: content.implicitHeight
 
@@ -31,10 +33,11 @@ PanelKeyCatcher {
   }
   onActivateRequested: music.playPause()
   onTextKey: function(key) {
-    if (key === "n") music.next()
+    if (key === "b" && service.library.available) libraryRequested()
+    else if (key === "n") music.next()
     else if (key === "p") music.previous()
     else if (key === "m") audio.toggleMute()
-    else if (key === "o") openPlayerRequested()
+    else if (key === "o" && (!music.running || music.canRaise)) openPlayerRequested()
   }
 
   Flickable {
@@ -53,17 +56,27 @@ PanelKeyCatcher {
         width: parent.width
         bar: root.bar
         strings: root.strings
-        canOpenPlayer: root.music.running
+        canOpenPlayer: root.music.canRaise
+        hasLibrary: root.service.library.available
+        onLibraryRequested: root.libraryRequested()
         onOpenPlayerRequested: root.openPlayerRequested()
         onCloseRequested: root.closeRequested()
       }
 
+      RecordCover {
+        visible: root.showArt && !!root.playing
+        width: visible ? root.artSize : 0
+        anchors.horizontalCenter: parent.horizontalCenter
+        artUrl: visible && root.music.track ? root.music.track.artUrl : ""
+        albumKey: root.playing && root.playing.key || ""
+      }
+
       AlbumArt {
-        visible: root.showArt
-        width: root.showArt ? root.artSize : 0
+        visible: root.showArt && !root.playing
+        width: visible ? root.artSize : 0
         anchors.horizontalCenter: parent.horizontalCenter
         bar: root.bar
-        artUrl: root.showArt ? root.music.track.artUrl : ""
+        artUrl: visible && root.music.track ? root.music.track.artUrl : ""
       }
 
       Column {

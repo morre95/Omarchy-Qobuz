@@ -27,16 +27,39 @@ playing. ZBQ has notifications of its own; switch one of them off.
 **`listeningHistory`** stores the tracks you have listened to in
 `~/.local/state/omarchy-qobuz/history.db`, a SQLite file that never leaves your
 computer. A track counts after 30 seconds, or half of it if it is shorter than a
-minute. Pauses don't count as listening. The track that is playing when you log
-out is not stored.
+minute. Pauses don't count as listening. Sessions are saved when the track
+changes or playback stops. The track still playing at logout can be lost.
+
+An earlier change between two playing tracks on the same player is a
+separate skip. A change within 1.5 seconds requires an explicit Next
+request from the plugin. Unknown lengths, observed seeks, starting more
+than three seconds into the track, stopping, and changing players do not
+count as skips. MPRIS gives no reason for a change. Selecting another
+track or a playback failure that advances the queue can look like a skip.
+Consecutive repeats with identical metadata and no intervening stop
+can look like one play.
 
 ```bash
 omarchy-qobuz history
 omarchy-qobuz history --limit 100 --json
+omarchy-qobuz history --skips
+omarchy-qobuz history --imported
 ```
 
+The imported view lists the optional one-time ZBQ snapshot separately.
+It preserves the source order. The snapshot time describes the file, not
+the start of any track. An imported ID receives half the weight of an
+ordinary play until a measured play or skip replaces its influence.
+The plugin never refreshes this snapshot automatically.
+
 Each entry has the time it started, artist, title, album, length, time played and
-the track's Qobuz link. Delete the file to clear the history.
+the track's Qobuz link where available. With this setting on, [daily
+mixes](native-player.md#daily-mix-previews) use the latest 90 days of
+matching history for the current desktop user. The database is local to
+that user and shared across their players. Turning the setting off stops
+recording and personalisation. It keeps existing records. To clear both
+plays and skips, switch off history and delete the database. History has
+no automatic deletion schedule.
 
 ## Hooks
 

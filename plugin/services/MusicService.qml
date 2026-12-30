@@ -10,8 +10,19 @@ Item {
   id: root
 
   required property var config
+  signal nextRequested()
+  signal seekRequested()
 
-  readonly property var player: Player.findPlayer(Mpris.players.values, config.player.name)
+  readonly property var configuredPlayer: Player.findPlayer(Mpris.players.values, config.player.name)
+  readonly property var player: config.player.zbqPlaylists
+    ? Player.playlistTransport(Mpris.players.values, configuredPlayer, MprisPlaybackState.Playing, MprisPlaybackState.Stopped)
+    : configuredPlayer
+  readonly property bool followingZbq: configuredPlayer !== player
+
+  onPlayerChanged: {
+    requestedStatus = ""
+    positionCorrection = 0
+  }
   readonly property bool running: player !== null
   readonly property string playerName: running ? Player.cleanText(player.identity) : ""
   readonly property string reportedStatus: !running ? "not-running"
@@ -27,7 +38,7 @@ Item {
 
   // A stopped player may keep its last metadata; that is not a current track.
   readonly property var track: {
-    if (!running || status === "stopped") return null
+    if (!player || status === "stopped" || status === "not-running") return null
     var title = Player.cleanText(player.trackTitle)
     var artist = Player.cleanText(player.trackArtist)
     if (!title && !artist) return null
@@ -46,6 +57,7 @@ Item {
     && !!track && track.duration > 0 && !Player.dropsSeeks(player, track)
   readonly property bool canGoNext: running && player.canGoNext
   readonly property bool canGoPrevious: running && player.canGoPrevious
+  readonly property bool canRaise: running && player.canRaise
   readonly property bool canTogglePlaying: running && (playing ? player.canPause : player.canPlay)
 
   // Whether the configured command can be started. Unknown reads as installed,
@@ -58,13 +70,13 @@ Item {
   property real positionCorrection: 0
 
   function position() {
-    if (!running || !player.positionSupported) return 0
+    if (!player || !player.positionSupported) return 0
     var seconds = Math.max(0, player.position + positionCorrection)
     return track && track.duration > 0 ? Math.min(track.duration, seconds) : seconds
   }
 
   function checkPosition() {
-    if (running && player.positionSupported) positionCheck.running = true
+    if (player && player.positionSupported) positionCheck.running = true
   }
 
   function busctl(verb, member) {
@@ -99,6 +111,7 @@ Item {
 
   function next() {
     if (!canGoNext) return false
+    nextRequested()
     player.next()
     return true
   }
@@ -111,6 +124,7 @@ Item {
 
   function seekTo(seconds) {
     if (!canSeek) return false
+    seekRequested()
     player.position = Math.max(0, Math.min(track.duration, seconds))
     return true
   }
@@ -122,7 +136,7 @@ Item {
   // Brings a running player to the front, or starts it.
   function launch() {
     if (running) {
-      if (player.canRaise) player.raise()
+      if (canRaise) player.raise()
       return
     }
     if (starting) return
@@ -148,7 +162,7 @@ Item {
 
   Process {
     id: positionCheck
-    command: root.running ? root.busctl("get-property", "Position") : []
+    command: root.player ? root.busctl("get-property", "Position") : []
     stdout: StdioCollector {
       onStreamFinished: if (root.running) root.positionCorrection = Player.positionCorrection(text, root.player.position)
     }

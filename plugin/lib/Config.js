@@ -37,7 +37,7 @@ function command(value) {
 }
 
 var RULES = {
-  player: { name: playerName, command: command, autostart: boolean },
+  player: { name: playerName, command: command, autostart: boolean, zbqPlaylists: boolean },
   bar: {
     maxLength: integerBetween(10, 200),
     showWhenStopped: boolean,

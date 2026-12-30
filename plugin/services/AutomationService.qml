@@ -19,6 +19,15 @@ Item {
   readonly property string scripts: String(Qt.resolvedUrl("../scripts")).replace(/^file:\/\//, "")
 
   property var session: Automation.emptySession()
+  readonly property bool historyEnabled: switches.listeningHistory
+  property bool interrupted: false
+  property double nextAt: 0
+  onHistoryEnabledChanged: {
+    session = Automation.emptySession()
+    nextAt = 0
+    interrupted = false
+    settle.restart()
+  }
   property string announcedKey: ""
   property string announcedStatus: "not-running"
   property var lockPause: null
@@ -59,6 +68,9 @@ Item {
     target: root.music
     function onTrackKeyChanged() { settle.restart() }
     function onStatusChanged() { settle.restart() }
+    function onPlayerChanged() { root.interrupted = true; settle.restart() }
+    function onNextRequested() { if (root.historyEnabled) root.nextAt = Date.now() }
+    function onSeekRequested() { root.interrupted = true }
   }
 
   function syncPlayback() {
@@ -88,19 +100,23 @@ Item {
   }
 
   function recordSession() {
-    var step = Automation.advanceSession(session, music.trackKey, music.track, music.playing, Date.now())
+    if (!historyEnabled) return
+    var now = Date.now()
+    var track = music.track
+    // Cover updates and more detailed tags can arrive after the track URL.
+    var link = track && track.url ? track.url.split(/[?#]/)[0] : ""
+    var key = track ? JSON.stringify([music.player.dbusName, /\/track\/[1-9][0-9]*\/?$/.test(link) ? link : music.trackKey]) : ""
+    var step = Automation.advanceSession(session, key, track, music.playing, now)
+    var event = Automation.listeningEvent(session, step, interrupted, nextAt, now)
+    if (session.key !== key) {
+      interrupted = music.position() > 3
+      nextAt = 0
+    }
     session = step.session
-    if (!switches.listeningHistory || !Automation.wasListenedTo(step.finished)) return
-    var track = step.finished.track
-    Quickshell.execDetached(["/usr/bin/python3", scripts + "/history.py", "add", JSON.stringify({
-      started_at: Math.round(step.finished.startedAt / 1000),
-      artist: track.artist,
-      title: track.title,
-      album: track.album,
-      duration_ms: Math.round(track.duration * 1000),
-      played_ms: step.finished.playedMs,
-      track_url: track.url
-    })])
+    if (event) Quickshell.execDetached({
+      command: ["/usr/bin/python3", scripts + "/history.py", "add"],
+      environment: { OMARCHY_QOBUZ_PLAY: JSON.stringify(event) }
+    })
   }
 
   function notifyTrack() {

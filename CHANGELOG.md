@@ -7,6 +7,12 @@ and the project follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- Optional Rust player for local FLAC, PCM WAV and MP3 files with a playback
+  queue, MPRIS controls and an isolated audio test.
+- Optional Rust network audio input with bounded range reads, access renewal
+  and tests for interrupted transfers using a local FLAC fixture.
+- Local music library in the Omarchy panel with album artwork, track and
+  artist search, keyboard navigation and a live, editable playback queue.
 - Bar widget for the Omarchy shell with the current track, and mouse actions for
   the panel, playback, next track and volume.
 - Music panel with cover, seeking, playback controls, system volume and output

@@ -21,9 +21,10 @@ Panel {
   readonly property var track: music ? music.track : null
   readonly property string label: track ? Player.barLabel(track, service.config.bar) : ""
 
+  readonly property bool widthLimited: popup.screenW > 0 && popup.screenW < Style.space(760)
   property real wheelRemainder: 0
 
-  visible: !!track || !!service && service.config.bar.showWhenStopped
+  visible: !!track || !!service && (service.config.bar.showWhenStopped || service.library.available)
   implicitWidth: visible ? button.implicitWidth : 0
   implicitHeight: button.implicitHeight
 
@@ -36,7 +37,10 @@ Panel {
     if (!service) return
     if (mouseButton === Qt.RightButton) music.playPause()
     else if (mouseButton === Qt.MiddleButton) music.next()
-    else if (!opened && !music.running && !music.starting && music.installed) music.launch()
+    else if (!opened && !music.running && !music.starting && music.installed) {
+      music.launch()
+      if (Player.launchesLibrary(service.config.player.command)) toggle()
+    }
     else toggle()
   }
 
@@ -88,7 +92,7 @@ Panel {
     id: button
     anchors.fill: parent
     bar: root.bar
-    text: root.label === "" || root.bar && root.bar.vertical ? "󰝚" : "󰝚  " + root.label
+    text: root.label === "" || root.bar && (root.bar.vertical || root.widthLimited) ? "󰝚" : "󰝚  " + root.label
     dimmed: !root.music || !root.music.playing
     tooltipText: root.tooltip()
     onPressed: function(mouseButton) { root.press(mouseButton) }
@@ -101,11 +105,12 @@ Panel {
     owner: root
     bar: root.bar
     open: root.opened && !!root.service
-    focusTarget: popup.loadedContent
-    contentWidth: popup.fittedContentWidth(Style.space(root.service ? root.service.config.panel.width : 380))
+    focusTarget: popup.loadedContent ? popup.loadedContent.keyTarget : null
+    centerOnBar: !!popup.loadedContent && popup.loadedContent.expanded
+    contentWidth: popup.fittedContentWidth(Style.space(centerOnBar ? 960 : root.service ? root.service.config.panel.width : 380))
     contentHeight: popup.fittedContentHeight(popup.loadedContentHeight)
 
-    content: MusicPanel {
+    content: PlayerPanel {
       anchors.fill: parent
       bar: root.bar
       strings: translations

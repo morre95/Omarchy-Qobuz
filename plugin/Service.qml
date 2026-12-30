@@ -13,6 +13,7 @@ Item {
 
   readonly property alias config: configService
   readonly property alias music: musicService
+  readonly property alias library: libraryService
   readonly property alias audio: audioService
   readonly property alias automations: automationService
 
@@ -21,6 +22,11 @@ Item {
   MusicService {
     id: musicService
     config: configService
+  }
+
+  LibraryService {
+    id: libraryService
+    music: musicService
   }
 
   AudioService {
@@ -70,6 +76,15 @@ Item {
         duration: track.duration,
         position: Math.round(musicService.position() * 1000) / 1000
       } : null,
+      library: {
+        connected: libraryService.available,
+        scanning: libraryService.scanning,
+        tracks: libraryService.index.tracks.length,
+        queue: libraryService.queue.length,
+        historyEnabled: libraryService.useHistory,
+        personalizedMixes: libraryService.personalized,
+        zbqPlaylists: libraryService.showPlaylists ? libraryService.playlists.length : null
+      },
       capabilities: {
         seek: musicService.canSeek,
         next: musicService.canGoNext,

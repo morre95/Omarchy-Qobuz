@@ -18,7 +18,7 @@ function advanceSession(session, key, track, playing, now) {
 
   if (key === session.key) {
     return {
-      session: { key: key, track: track || session.track, startedAt: session.startedAt, playedMs: played, playingSince: playingSince },
+      session: { key: key, track: track || session.track, startedAt: playingSince && !played && !session.playingSince ? now : session.startedAt, playedMs: played, playingSince: playingSince },
       finished: null
     }
   }
@@ -42,6 +42,29 @@ function wasListenedTo(session) {
   var durationMs = (session.track.duration || 0) * 1000
   var needed = durationMs > 0 ? Math.min(30000, durationMs / 2) : 30000
   return session.playedMs >= needed
+}
+
+// MPRIS does not identify the cause of a track change. Require a transition
+// between two playing tracks on the same player, observed from the start.
+// Ignore brief metadata churn unless the listener actually pressed Next.
+function listeningEvent(previous, step, interrupted, nextAt, now) {
+  var done = step.finished
+  if (!done || !done.track) return null
+  var track = done.track
+  var skipped = !wasListenedTo(done)
+  var confirmed = nextAt >= done.startedAt && now >= nextAt && now - nextAt <= 3000
+  if (skipped && (interrupted || !previous.playingSince || !step.session.playingSince
+      || !(track.duration > 0) || (!confirmed && done.playedMs < 1500))) return null
+  return {
+    started_at: Math.floor(done.startedAt / 1000),
+    artist: track.artist,
+    title: track.title,
+    album: track.album,
+    duration_ms: Math.round(track.duration * 1000),
+    played_ms: done.playedMs,
+    track_url: (track.url || "").split(/[?#]/)[0],
+    skipped: skipped
+  }
 }
 
 // --------------------------------------------------------- locking the screen
@@ -91,6 +114,7 @@ if (typeof module !== "undefined") {
     emptySession: emptySession,
     advanceSession: advanceSession,
     wasListenedTo: wasListenedTo,
+    listeningEvent: listeningEvent,
     pausedByLock: pausedByLock,
     shouldResume: shouldResume,
     headphonesGone: headphonesGone,

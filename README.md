@@ -10,14 +10,17 @@ own shell, so it follows your theme, font, corners and language by itself.
 
 > **Unofficial.** This project is not affiliated with, endorsed by or supported
 > by Qobuz, Omarchy or ZBQ. "Qobuz" is a trademark of its owner. The project
-> plays no music itself: it controls a player you install, and never sees your
-> Qobuz account.
+> includes an optional [native Rust player](docs/native-player.md) for local
+> files. Subscription streaming still uses a separate Qobuz client. The plugin
+> and native player never see your Qobuz account.
 
 ## Features
 
 - **Bar widget** with artist and title, dimmed while paused.
 - **Music panel** with cover, seeking, playback controls, system volume and a
   choice of audio output. Works with the mouse or the keyboard.
+- **[Local library](#native-playback-of-local-files)** with album covers, track
+  search and an editable queue when using the native Rust player.
 - **`omarchy-qobuz` command** with JSON output and useful exit codes.
 - **Automations**, all off until you switch them on: pause when the screen locks
   or headphones disconnect, track notifications, a local listening history, and
@@ -29,8 +32,8 @@ own shell, so it follows your theme, font, corners and language by itself.
 ## Requirements
 
 - Omarchy 4 or later, with its Quickshell-based shell.
-- A Qobuz player that supports MPRIS. [ZBQ](https://github.com/matthewprince/zbq)
-  is the default; see [Players](#players).
+- For Qobuz streaming, a Qobuz player that supports MPRIS.
+  [ZBQ](https://github.com/matthewprince/zbq) is the default.
 - `git`, `jq`, `libpulse`, `python` and `libnotify`, all part of a standard
   Omarchy.
 
@@ -72,7 +75,7 @@ download a private copy if you have none.
 
 Move the widget like any other: `omarchy bar move morre95.qobuz --section right`.
 
-### Panel
+### Compact panel
 
 | Key | Result |
 | --- | --- |
@@ -82,6 +85,7 @@ Move the widget like any other: `omarchy bar move morre95.qobuz --section right`
 | `n` / `p` | Next or previous track |
 | `m` | Mute |
 | `o` | Show the player's window |
+| `b` | Open the native library when available |
 | `Escape` | Close |
 
 The installer can bind `SUPER+CTRL+M` to the panel; `./install.sh --keybinding`
@@ -129,11 +133,39 @@ The panel can show the rate the output is running at, such as "Output at
 the track, which the player doesn't publish, and the panel makes no claim about
 bit-perfect playback. Nothing here changes PipeWire or DAC settings.
 
+## Native playback of local files
+
+The Rust player can browse your local FLAC, PCM WAV and MP3 files without
+ZBQ, a browser or an account. With this version of the plugin installed and
+the [build prerequisites](docs/native-player.md) in place, run
+
+```bash
+cargo build --release --locked
+./target/release/omarchy-qobuz-player --library
+```
+
+Click the music note on the bar. The library starts in `~/Music`. Pass
+one or more directories after `--library` to choose another collection.
+Press `/` to search, `A` to append a track or album and `Q` to edit the queue.
+ZBQ retains priority in automatic selection if both players are running.
+See [native playback](docs/native-player.md) for startup settings, keyboard
+controls, direct file playback and current limits.
+
+With the optional Qobuz playlist view enabled, press `D` for
+[daily mix previews](docs/native-player.md#daily-mix-previews) based on
+overlapping saved playlists. These previews link to source playlists in
+ZBQ and leave your account and queue unchanged.
+
+![Native music library in the Swedish Omarchy panel](screenshots/library.png)
+
+*Isolated desktop with test tracks and theme-generated covers.*
+
 ## Players
 
 | Player | Status |
 | --- | --- |
 | [ZBQ](https://github.com/matthewprince/zbq) 0.1.2 | Default. Tested with local files; see below |
+| [Omarchy Qobuz Player](docs/native-player.md) | Optional native player for local files |
 | QBZ | Recognized, not tested. The project shut down in September 2026 |
 | Others | Set `player.name` and `player.command` |
 
@@ -177,8 +209,8 @@ if you want that gone too.
 - **0.1.0**: bar widget, panel, command line, installer.
 - **0.2.0**: outputs and automations. Built, and part of 0.1.0; still to be
   tried with more Bluetooth and USB devices.
-- **0.3.0**: favourites, queue and search, if a player offers a stable way to
-  reach them. MPRIS doesn't.
+- Library search and queue editing are available for local music. Qobuz
+  catalogue access and favourites are separate work.
 - **Later**: accent colours from the cover, lyrics.
 
 ## Contributing

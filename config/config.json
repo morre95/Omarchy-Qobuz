@@ -2,7 +2,8 @@
   "player": {
     "name": "auto",
     "command": ["zbq"],
-    "autostart": false
+    "autostart": false,
+    "zbqPlaylists": false
   },
   "bar": {
     "maxLength": 45,

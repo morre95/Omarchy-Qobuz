@@ -30,6 +30,14 @@ describe("findPlayer", () => {
     assert.equal(Player.findPlayer([qbz, zbq], "auto"), zbq)
   })
 
+  test("finds the native player without changing the existing default", () => {
+    const native = mpris("OmarchyQobuz")
+    assert.equal(Player.findPlayer([...others, native], "auto"), native)
+    assert.equal(Player.findPlayer([native, zbq], "auto"), zbq)
+    assert.equal(Player.findPlayer([native, zbq], "OmarchyQobuz"), native)
+    assert.equal(Player.findPlayer([mpris("OmarchyQobuzFake")], "auto"), null)
+  })
+
   test("accepts a second instance of a known player", () => {
     const second = mpris("lol.zbq.ZBQ.instance42")
     assert.equal(Player.findPlayer([second], "auto"), second)
@@ -153,4 +161,34 @@ describe("positionCorrection", () => {
     assert.equal(Player.positionCorrection("x 29000000\n", 30.4), 0)
     for (const output of ["", "s \"x\"", "x -1"]) assert.equal(Player.positionCorrection(output, 30), 0)
   })
+})
+
+test("native library actions belong only to the exact player and library command", () => {
+  assert.ok(Player.isNative(mpris("OmarchyQobuz")))
+  assert.ok(!Player.isNative(mpris("OmarchyQobuz.instance2")))
+  assert.ok(!Player.isNative(zbq))
+  assert.ok(!Player.isNative(null))
+  assert.ok(Player.launchesLibrary(["/home/user/bin/omarchy-qobuz-player", "--library", "Music"]))
+  assert.ok(!Player.launchesLibrary(["zbq", "--library"]))
+  assert.ok(!Player.launchesLibrary(["omarchy-qobuz-player", "record.flac"]))
+})
+
+test("linked ZBQ controls follow playback while the native player is idle", () => {
+  const local = { ...mpris("OmarchyQobuz"), playbackState: "Stopped" }
+  const remote = { ...zbq, playbackState: "Stopped" }
+  const select = () => Player.playlistTransport([remote, local], local, "Playing", "Stopped")
+  assert.equal(select(), local)
+  remote.playbackState = "Playing"
+  assert.equal(select(), remote)
+  remote.playbackState = "Paused"
+  assert.equal(select(), remote)
+  local.playbackState = "Playing"
+  assert.equal(select(), local)
+  assert.equal(Player.playlistTransport([remote], null, "Playing", "Stopped"), null)
+})
+
+test("only positive playlist IDs become ZBQ launcher links", () => {
+  assert.equal(Player.playlistUrl("567"), "https://open.qobuz.com/playlist/567")
+  for (const id of ["", "0", "1/2", "7?x=3", "7;cmd", "../file", "not-a-number"])
+    assert.equal(Player.playlistUrl(id), "")
 })

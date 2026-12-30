@@ -15,11 +15,17 @@ git clone https://github.com/morre95/Omarchy-Qobuz.git
 cd Omarchy-Qobuz
 tests/run.sh --quick   # syntax, lint and unit tests
 tests/run.sh           # also the scenarios; about ten seconds
+tests/run.sh --native  # also the Rust workspace and real audio playback tests
 ```
 
 The scenarios need `sway`, `grim` and `wtype` besides Omarchy, and the unit tests
 need Node. ShellCheck is used if it is installed. They run in a session of their own
 and can't change your desktop.
+
+The optional [native player tests](docs/native-player.md#testing) need Cargo,
+the ALSA development files, PipeWire's ALSA plugin, `pkg-config`, `flac`,
+`metaflac`, `ffmpeg` and `parec`. The test workspace also builds the
+optional TLS dependencies using a C toolchain and CMake.
 
 To look at a change, run a command of your own in that session:
 

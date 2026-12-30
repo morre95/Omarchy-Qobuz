@@ -3,15 +3,18 @@
 // load this file in Node.
 
 var BUS_PREFIX = "org.mpris.MediaPlayer2."
+var NATIVE_BUS = "OmarchyQobuz"
+var ZBQ_BUS = "lol.zbq.ZBQ"
 
 // The players "auto" recognizes, in order of preference, by the exact name
 // each one takes on the session bus. Nothing here matches on a substring: a
 // browser or another music app must never be taken for the Qobuz player.
 //
-// All three publish Shuffle and LoopStatus as constants, or not at all, and
-// never publish their volume, so the plugin offers none of those.
+// Keep ZBQ first for existing installations. The optional native player can
+// also be selected explicitly when both are running.
 var KNOWN_PLAYERS = [
-  { label: "ZBQ", bus: "lol.zbq.ZBQ" },
+  { label: "ZBQ", bus: ZBQ_BUS },
+  { label: "Omarchy Qobuz Player", bus: NATIVE_BUS },
   { label: "QBZ", bus: "com.blitzfc.qbz" },
   { label: "QBZ", bus: "qbz" }
 ]
@@ -25,6 +28,27 @@ function busSuffix(player) {
 function hasBusName(player, name) {
   var suffix = busSuffix(player)
   return suffix === name || suffix.indexOf(name + ".instance") === 0
+}
+
+function isNative(player) {
+  return busSuffix(player) === NATIVE_BUS
+}
+
+// Both apps may be present. Keep the native library connected even when
+// transport controls follow a playlist playing in ZBQ.
+function playlistTransport(players, native, playing, stopped) {
+  if (!isNative(native) || native.playbackState === playing) return native
+  var zbq = players.find(function(p) { return hasBusName(p, ZBQ_BUS) })
+  if (zbq && (zbq.playbackState === playing || native.playbackState === stopped && zbq.playbackState !== stopped)) return zbq
+  return native
+}
+
+function playlistUrl(id) {
+  return /^[1-9][0-9]{0,18}$/.test(String(id)) ? "https://open.qobuz.com/playlist/" + id : ""
+}
+
+function launchesLibrary(command) {
+  return /(^|\/)omarchy-qobuz-player$/.test(command[0]) && command[1] === "--library"
 }
 
 function matchesName(player, name) {
@@ -102,7 +126,7 @@ function trackKey(track) {
 // go from the length its engine for local files knows, which is zero for a
 // stream. Only streamed tracks have a link.
 function dropsSeeks(player, track) {
-  return hasBusName(player, "lol.zbq.ZBQ") && !!track.url
+  return hasBusName(player, ZBQ_BUS) && !!track.url
 }
 
 // How many seconds the shown position is off, given what busctl printed for the
@@ -131,6 +155,10 @@ if (typeof module !== "undefined") {
   module.exports = {
     KNOWN_PLAYERS: KNOWN_PLAYERS,
     findPlayer: findPlayer,
+    isNative: isNative,
+    playlistTransport: playlistTransport,
+    playlistUrl: playlistUrl,
+    launchesLibrary: launchesLibrary,
     cleanText: cleanText,
     clip: clip,
     barLabel: barLabel,

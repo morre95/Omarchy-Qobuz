@@ -90,3 +90,33 @@ test("hookEnvironment passes data as plain values", () => {
 test("escapeMarkup neutralizes tags", () => {
   assert.equal(Automation.escapeMarkup("<b>A & B</b>"), "&lt;b&gt;A &amp; B&lt;/b&gt;")
 })
+
+describe("listening history", () => {
+  const song = { ...track, album: "A", url: "https://open.qobuz.com/track/32?private=123" }
+  const start = Automation.advanceSession(Automation.emptySession(), "a", song, true, 1000).session
+  function change({ from = start, key = "b", playing = true, interrupted = false, next = 0, now = 5000 } = {}) {
+    const step = Automation.advanceSession(from, key, key ? other : null, playing, now)
+    return Automation.listeningEvent(from, step, interrupted, next, now)
+  }
+  test("short playback followed by another track is a skip", () => {
+    const skip = change()
+    assert.equal(skip.skipped, true)
+    assert.equal(skip.track_url, "https://open.qobuz.com/track/32")
+    assert.equal(skip.played_ms, 4000)
+    assert.equal(change({ now: 31000 }).skipped, false)
+  })
+  test("very fast transitions require an explicit next command", () => {
+    assert.equal(change({ now: 1500 }), null)
+    assert.equal(change({ now: 1500, next: 1240 }).skipped, true)
+  })
+  test("no skip on a metadata refresh, pause, stop, seek, player switch or unknown length", () => {
+    const paused = Automation.advanceSession(start, "a", song, false, 3000).session
+    assert.equal(change({ key: "a" }), null)
+    assert.equal(change({ playing: false }), null)
+    assert.equal(change({ from: paused }), null)
+    assert.equal(change({ key: "", playing: false }), null)
+    assert.equal(change({ interrupted: true }), null)
+    assert.equal(change({ from: { ...start, track: { ...song, duration: 0 } } }), null)
+    assert.equal(change({ key: "", playing: false, now: 32000 }).skipped, false)
+  })
+})
