@@ -28,6 +28,10 @@ const MAX_REQUEST: u64 = 512 * 1024;
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "lowercase")]
 enum Request {
+    Discover,
+    Cast {
+        id: String,
+    },
     Sound {
         gapless: bool,
         normalization: crate::sound::Normalization,
@@ -79,6 +83,8 @@ impl Client {
 
     async fn request(&self, line: &[u8]) -> Option<()> {
         let edit = match serde_json::from_slice(line).ok()? {
+            Request::Discover => Edit::Discover,
+            Request::Cast { id } => Edit::Cast(id),
             Request::Sound {
                 gapless,
                 normalization,

@@ -51,6 +51,7 @@ starts at that track. In the queue, clicking a row jumps to it.
 | `Ctrl+Up` / `Ctrl+Down` | Move a queue entry without restarting the current track |
 | `Delete` or `X` | Remove the selected queue entry |
 | `Space`, `N`, `P`, `M` | Toggle playback, skip ahead, go back or mute |
+| `C` | Open or close the Cast chooser for local music |
 | `G` | Toggle gapless playback on local tabs |
 | `V` | Cycle local normalization through Off, Track and Album |
 | `R` | Rescan the same folders |
@@ -67,6 +68,34 @@ under `$XDG_CACHE_HOME/omarchy-qobuz/covers` (normally
 `~/.cache/omarchy-qobuz/covers`). It also looks for folder art such as
 `cover.jpg` or `folder.png` up to 8 MiB. The panel draws a themed design
 when there is no image. It never requests missing artwork online.
+
+## Chromecast Audio and Google TV
+
+Open the library and press `C` or click the Cast icon. Pick an available
+receiver with a click, a number key, or arrows and Enter. Press `R` to scan
+again or Escape to cancel. The chooser uses `avahi-browse` and the local
+Avahi service. It sends a read-only status request to each receiver.
+Opening the chooser leaves playback alone.
+
+Choose a local album and play a track. When switching during local playback,
+the player hands off the current track at its current position. It stops
+the desktop output during handoff. Pause, resume, seek, skip and queue edits
+use the player’s existing controls. The receiver decodes the original FLAC,
+MP3 or WAV file. Use the receiver to set its volume. Desktop normalization
+and gapless processing apply only to the local output. Playback of Qobuz
+links stays in ZBQ. Pause ZBQ separately to avoid hearing both players.
+
+**Disconnect** (or `C`, then `0`) stops Cast and leaves the queue ready for
+local playback. A connection error also stops playback. Select a receiver
+again to retry. The selection lasts for this player process only.
+
+Use a trusted private IPv4 network. The player checks the receiver
+certificate against the one seen during discovery. Audio travels over
+local HTTP. The computer needs to reach the receiver on TCP 8009, and the
+receiver must be able to reach the computer on TCP 27638. A narrow firewall
+rule can limit incoming traffic to the receiver address, the local address
+and the LAN interface. Recheck the addresses after DHCP changes. See
+[Cast implementation and testing](cast-and-playback.md#google-cast-implementation).
 
 ## Gapless playback and normalization
 

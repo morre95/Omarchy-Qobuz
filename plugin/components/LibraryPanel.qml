@@ -15,7 +15,7 @@ PanelKeyCatcher {
   readonly property var music: service.music
   readonly property bool narrow: width < Style.space(750)
   readonly property bool small: width < Style.space(560) || height < Style.space(470)
-  readonly property bool wrapSearch: width < Style.space(library.showPlaylists ? 685 : 545)
+  readonly property bool wrapSearch: width < Style.space(library.showPlaylists ? 725 : 585)
   readonly property int gap: Style.space(height < Style.space(420) ? 6 : 12)
   readonly property var results: Library.search(library.index, filter.text)
   readonly property var tabsModel: library.showPlaylists ? ["albums", "songs", "queue", "service"] : ["albums", "songs", "queue"]
@@ -33,7 +33,39 @@ PanelKeyCatcher {
   readonly property var album: page === 0 ? library.index.byAlbum[albumKey] || null : null
   readonly property bool grid: page === 0 && !album
   readonly property bool editing: page === 2
-  readonly property bool soundControls: !playlists && !!library.sound
+  readonly property var cast: library.cast
+  readonly property var receiver: cast ? cast.selected : null
+  property bool choosing: false
+  property int deviceIndex: 0
+  readonly property bool soundControls: !playlists && !receiver && !!library.sound
+  onCastChanged: if (!cast) choosing = false
+
+  function toggleCast() {
+    if (!cast) return
+    forceActiveFocus()
+    choosing = !choosing
+    if (choosing) {
+      deviceIndex = 0
+      clearRevision = -1
+      library.send({ op: "discover" })
+    }
+  }
+
+  function chooseDevice(index) {
+    if (!cast || cast.scanning || !cast.devices[index] || !cast.devices[index].online) return
+    var device = cast.devices[index]
+    if (!receiver || device.id !== receiver.id || cast.error || library.current < 0)
+      library.send({ op: "cast", id: device.id })
+    choosing = false
+    if (playlists) select(0)
+    forceActiveFocus()
+  }
+
+  function disconnectCast() {
+    library.send({ op: "cast", id: "" })
+    choosing = false
+    forceActiveFocus()
+  }
   readonly property string levelMode: library.sound ? library.sound.normalization : "off"
   readonly property var rows: editing ? library.queue : album ? album.tracks : results.tracks
   readonly property int count: playlists ? matches.length : grid ? results.albums.length : rows.length
@@ -47,6 +79,7 @@ PanelKeyCatcher {
   signal dismissRequested()
 
   function select(index) {
+    choosing = false
     forceActiveFocus()
     daily = false
     mixKey = ""
@@ -123,13 +156,17 @@ PanelKeyCatcher {
   }
 
   function refresh() {
-    if (daily) showMixes()
+    if (choosing) {
+      deviceIndex = 0
+      library.send({ op: "discover" })
+    } else if (daily) showMixes()
     else if (playlists) library.readPlaylists()
     else if (!library.scanning) library.send({ op: "refresh" })
   }
 
   function back() {
-    if (clearRevision >= 0) clearRevision = -1
+    if (choosing) choosing = false
+    else if (clearRevision >= 0) clearRevision = -1
     else if (album) select(0)
     else if (!editing && filter.text) filter.clear()
     else if (mix) selectMix("")
@@ -143,10 +180,15 @@ PanelKeyCatcher {
   }
 
   blocked: filter.activeFocus
-  reorderable: editing
+  reorderable: editing && !choosing
   onCloseRequested: back()
   onTabRequested: direction => select((page + direction + tabsModel.length) % tabsModel.length)
   onMoveRequested: function(dx, dy) {
+    if (choosing) {
+      deviceIndex = Math.max(0, Math.min(devices.count - 1, deviceIndex + dx + dy))
+      devices.positionViewAtIndex(deviceIndex, ListView.Contain)
+      return
+    }
     if (grid) card = Math.max(0, Math.min(count - 1, card + dx + dy * cards.columns))
     else if (dy) row = Math.max(0, Math.min(count - 1, row + dy))
     else if (album && dx < 0) select(0)
@@ -154,14 +196,22 @@ PanelKeyCatcher {
     reveal()
   }
   onReorderRequested: dy => move(row, dy)
-  onDeleteRequested: remove(row)
+  onDeleteRequested: if (!choosing) remove(row)
   onReturnRequested: enter = true
   onActivateRequested: {
-    if (enter) activate(grid ? card : row)
+    if (choosing) chooseDevice(deviceIndex)
+    else if (enter) activate(grid ? card : row)
     else music.playPause()
     enter = false
   }
   onTextKey: function(key) {
+    if (key === "c") return toggleCast()
+    if (choosing) {
+      if (key === "r") refresh()
+      if (key === "0" && receiver) disconnectCast()
+      if (/^[1-9]$/.test(key)) chooseDevice(Number(key) - 1)
+      return
+    }
     if (key === "/") {
       filter.forceActiveFocus()
       filter.selectAll()
@@ -212,6 +262,7 @@ PanelKeyCatcher {
 
     TextField {
       id: filter
+      visible: !root.choosing
       anchors.right: root.wrapSearch ? parent.right : actions.left
       anchors.rightMargin: root.wrapSearch ? 0 : root.gap
       width: root.wrapSearch ? parent.width : Math.max(0, Math.min(Style.space(310), actions.x - tabs.width - 2 * root.gap))
@@ -251,10 +302,17 @@ PanelKeyCatcher {
       id: actions
       anchors.right: parent.right
       Action {
-        enabled: root.playlists ? !root.loading : !root.library.scanning
+        visible: !!root.cast
+        iconText: root.receiver ? "󰄙" : "󰄘"
+        foreground: root.receiver || root.choosing ? Commons.Color.accent : root.bar.foreground
+        tooltipText: root.strings.t("cast") + "  [C]"
+        onClicked: root.toggleCast()
+      }
+      Action {
+        enabled: root.choosing ? !root.cast.scanning : root.playlists ? !root.loading : !root.library.scanning
         visible: root.width > Style.space(385)
         iconText: "󰑐"
-        tooltipText: root.strings.t(root.daily ? "reloadMixes" : root.playlists ? "reloadPlaylists" : "rescan") + "  [R]"
+        tooltipText: root.strings.t(root.choosing ? "castRefresh" : root.daily ? "reloadMixes" : root.playlists ? "reloadPlaylists" : "rescan") + "  [R]"
         onClicked: root.refresh()
       }
       Action {
@@ -278,8 +336,89 @@ PanelKeyCatcher {
   }
 
   Item {
-    id: context
+    id: outputBar
     anchors.top: rule.bottom
+    width: parent.width
+    visible: !!root.receiver || root.choosing
+    height: visible ? Style.space(46) : 0
+    Label {
+      bar: root.bar
+      anchors.left: parent.left
+      anchors.leftMargin: Style.space(6)
+      anchors.right: castActions.left
+      anchors.rightMargin: root.gap
+      anchors.verticalCenter: parent.verticalCenter
+      font.bold: true
+      color: root.cast && root.cast.error ? Commons.Color.urgent : Commons.Color.accent
+      text: {
+        if (!root.cast) return ""
+        if (root.cast.error) return root.strings.t(root.cast.error)
+        if (root.choosing) return root.strings.t(root.library.current >= 0 ? "castNow" : "castHint")
+        return root.receiver ? "󰄙   " + root.strings.t(root.cast.loading ? "castLoading" : "castReady").arg(root.receiver.name) : ""
+      }
+    }
+    Row {
+      id: castActions
+      anchors.right: parent.right
+      anchors.verticalCenter: parent.verticalCenter
+      spacing: root.gap
+      LibraryButton {
+        visible: !!root.receiver
+        text: root.strings.t("castDisconnect")
+        tooltipText: text + "  [C, 0]"
+        onClicked: root.disconnectCast()
+      }
+      LibraryButton {
+        visible: root.choosing
+        iconText: "󰁍"
+        text: root.small ? "" : root.strings.t("castBack")
+        onClicked: root.toggleCast()
+      }
+    }
+  }
+
+  ListView {
+    id: devices
+    visible: root.choosing
+    anchors.top: outputBar.bottom
+    anchors.bottom: bottomRule.top
+    width: parent.width
+    clip: true
+    model: visible && root.cast && !root.cast.scanning ? root.cast.devices : []
+    spacing: Style.space(6)
+    boundsBehavior: Flickable.StopAtBounds
+    delegate: LibraryButton {
+      required property int index
+      required property var modelData
+      width: devices.width
+      height: Style.space(48)
+      leftAlign: true
+      enabled: modelData.online
+      opacity: enabled ? 1 : 0.6
+      selected: !!root.receiver && root.receiver.id === modelData.id
+      hasCursor: root.deviceIndex === index
+      iconText: selected ? "󰄙" : "󰄘"
+      text: (index < 9 ? (index + 1) + "   " : "") + modelData.name
+        + (modelData.name === modelData.model ? "" : "   ·   " + modelData.model)
+        + (enabled ? "" : "   ·   " + root.strings.t("castOffline"))
+      onHovered: hot => { if (hot) root.deviceIndex = index }
+      onClicked: root.chooseDevice(index)
+    }
+    Label {
+      bar: root.bar
+      width: parent.width
+      anchors.centerIn: parent
+      horizontalAlignment: Text.AlignHCenter
+      wrapMode: Text.Wrap
+      visible: !devices.count
+      text: root.strings.t(root.cast && root.cast.scanning ? "castScanning" : "castNone")
+    }
+  }
+
+  Item {
+    id: context
+    visible: !root.choosing
+    anchors.top: outputBar.bottom
     width: parent.width
     height: Style.space(44)
 
@@ -387,6 +526,7 @@ PanelKeyCatcher {
 
   Item {
     id: body
+    visible: !root.choosing
     clip: true
     anchors.top: context.bottom
     anchors.bottom: bottomRule.top

@@ -48,6 +48,12 @@ omarchy-qobuz open
 is "reads the two local playlist headers" 2 status_field .library.zbqPlaylists
 is "only the first playlist has cached artwork" 1 status_field .library.zbqPlaylistCovers
 sleep 0.4
+# This session has no system bus. Discovery must fail gracefully without
+# selecting a receiver or disturbing transport / playlist navigation.
+wtype c
+is "reports missing system Avahi" castDiscovery status_field .library.cast.error
+is "does not switch audio during discovery" false status_field .library.cast.selected
+wtype -k Escape -s 150
 wtype d
 is "the daily mix used the matching history" true status_field .library.personalizedMixes
 wtype -k Return -s 150 -k slash -s 100 daybreak -k Return -s 100 -k Return

@@ -1,4 +1,5 @@
 //! Native playback for an editable queue of reopenable audio sources.
+mod cast;
 mod decode;
 mod engine;
 mod library;

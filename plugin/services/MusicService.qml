@@ -10,11 +10,12 @@ Item {
   id: root
 
   required property var config
+  property bool casting: false
   signal nextRequested()
   signal seekRequested()
 
   readonly property var configuredPlayer: Player.findPlayer(Mpris.players.values, config.player.name)
-  readonly property var player: config.player.zbqPlaylists
+  readonly property var player: !casting && config.player.zbqPlaylists
     ? Player.playlistTransport(Mpris.players.values, configuredPlayer, MprisPlaybackState.Playing, MprisPlaybackState.Stopped)
     : configuredPlayer
   readonly property bool followingZbq: configuredPlayer !== player

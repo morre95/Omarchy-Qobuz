@@ -36,6 +36,8 @@ pub(crate) enum Command {
 
 #[derive(Debug)]
 pub(crate) enum Edit {
+    Discover,
+    Cast(String),
     Sound(Settings),
     Replace(Vec<PathBuf>, usize),
     Append(Vec<PathBuf>),
@@ -47,6 +49,7 @@ pub(crate) enum Edit {
 
 #[derive(Default, Clone, serde::Serialize)]
 pub(crate) struct Queue {
+    pub cast: crate::cast::Status,
     pub sound: Settings,
     pub analyzing: bool,
     pub gain_db: Option<f32>,
@@ -69,6 +72,7 @@ pub(crate) struct State {
 }
 
 struct Engine {
+    cast: crate::cast::Output,
     sound: Sound,
     queue: Vec<Option<Box<dyn Input>>>,
     changes: watch::Sender<Queue>,
@@ -101,16 +105,28 @@ impl Engine {
     }
 
     fn paused(&self) -> bool {
-        self.active.as_ref().is_some_and(|a| a.player.is_paused())
+        self.cast.track.as_ref().map_or_else(
+            || self.active.as_ref().is_some_and(|a| a.player.is_paused()),
+            |t| t.paused,
+        )
     }
 
     fn state(&self) -> State {
         State {
             generation: self.generation,
-            info: self.active.as_ref().map(|a| a.info().clone()),
-            position: self.active.as_ref().map_or(0, Active::position),
+            info: self
+                .active
+                .as_ref()
+                .map(|a| a.info().clone())
+                .or_else(|| self.cast.track.as_ref().map(|t| t.info.clone())),
+            position: self
+                .active
+                .as_ref()
+                .map(Active::position)
+                .or_else(|| self.cast.track.as_ref().map(|t| t.position()))
+                .unwrap_or(0),
             jumps: self.jumps,
-            paused: self.paused(),
+            paused: self.paused() || self.cast.loading(),
             next: self.adjacent(true).is_some(),
             previous: self.adjacent(false).is_some(),
             can_play: self.queue.iter().any(Option::is_some),
@@ -137,6 +153,19 @@ impl Engine {
             });
             match loaded {
                 Ok((reader, first)) => {
+                    if self.cast.selected() {
+                        self.cast.load(
+                            input.local_path().ok_or("Cast requires local media")?,
+                            reader.info.clone(),
+                            self.generation + 1,
+                            paused,
+                            0,
+                        )?;
+                        self.active = None;
+                        self.index = i;
+                        self.generation += 1;
+                        return Ok(true);
+                    }
                     self.active = None;
                     self.index = i;
                     let gain = self.sound.gain(input.local_path(), reader.info.tags.gain);
@@ -178,7 +207,7 @@ impl Engine {
         let before = self.queue.len();
         self.queue.retain(Option::is_some);
         self.index = self.index.min(self.queue.len().saturating_sub(1));
-        let current = self.active.as_ref().map(|_| self.index);
+        let current = (self.active.is_some() || self.cast.track.is_some()).then_some(self.index);
         let gain_db = self.active.as_ref().map(|a| 20.0 * a.gain().log10());
         let sound = self.sound.settings;
         let analyzing = self.sound.analyzing();
@@ -195,9 +224,11 @@ impl Engine {
                 && q.sound == sound
                 && q.analyzing == analyzing
                 && q.gain_db == gain_db
+                && q.cast == self.cast.status
             {
                 return false;
             }
+            q.cast = self.cast.status.clone();
             q.current = current;
             q.sound = sound;
             q.analyzing = analyzing;
@@ -215,7 +246,31 @@ impl Engine {
                 .map(|p| Some(Box::new(p) as Box<dyn Input>))
         };
         match edit {
-            Edit::Sound(settings) => {
+            Edit::Discover => self.cast.discover(),
+            Edit::Cast(id) => {
+                let state = self.state();
+                let paused = self.paused();
+                self.cast.select(&id)?;
+                // Explicit disconnect stops at the current queue item. Never
+                // start the desktop speakers as a side effect of a disconnect.
+                if self.cast.selected()
+                    && let Some(info) = state.info
+                {
+                    let path = self.queue[self.index]
+                        .as_ref()
+                        .and_then(|i| i.local_path())
+                        .ok_or("Cast requires local media")?;
+                    if let Err(e) =
+                        self.cast
+                            .load(path, info, self.generation, paused, state.position)
+                    {
+                        self.cast.select("")?;
+                        return Err(e);
+                    }
+                    self.active = None;
+                }
+            }
+            Edit::Sound(settings) if !self.cast.selected() => {
                 self.sound.change(settings)?;
                 if let Some(active) = &self.active {
                     let path = self.queue[self.index].as_ref().and_then(|i| i.local_path());
@@ -240,6 +295,7 @@ impl Engine {
                     // A file removed on disk can still be playing through an
                     // open descriptor. Keep the queue and transport in sync.
                     if self.queue[self.index].is_none() {
+                        self.cast.stop(false);
                         self.active = None;
                     }
                     return Err("unavailable track".into());
@@ -264,13 +320,21 @@ impl Engine {
                     self.index -= 1;
                 } else if self.index == i {
                     let paused = self.paused();
-                    let playing = self.active.take().is_some();
-                    if !playing || i >= self.queue.len() || !self.load(i, true, paused)? {
+                    let playing = self.active.take().is_some() || self.cast.track.is_some();
+                    let next = if playing && i < self.queue.len() {
+                        self.load(i, true, paused)
+                    } else {
+                        Ok(false)
+                    };
+                    if !matches!(next, Ok(true)) {
+                        self.cast.stop(false);
                         self.index = i.min(self.queue.len().saturating_sub(1));
                     }
+                    next?;
                 }
             }
             Edit::Clear(rev) if rev == version => {
+                self.cast.stop(false);
                 self.active = None;
                 self.index = 0;
                 self.queue.clear();
@@ -288,7 +352,10 @@ impl Engine {
                 let _ = reply.send(result.is_ok());
                 return result;
             }
-            Command::Quit | Command::Stop => self.active = None,
+            Command::Quit | Command::Stop => {
+                self.cast.stop(matches!(cmd, Command::Quit));
+                self.active = None;
+            }
             Command::Previous => {
                 self.advance(false)?;
             }
@@ -296,12 +363,16 @@ impl Engine {
                 self.advance(true)?;
             }
             Command::Pause => {
+                self.cast.pause(true)?;
                 if let Some(active) = &self.active {
                     active.player.pause();
                 }
             }
             Command::Play | Command::Toggle => {
-                if let Some(active) = &self.active {
+                if self.cast.track.is_some() {
+                    self.cast
+                        .pause(matches!(cmd, Command::Toggle) && !self.paused())?;
+                } else if let Some(active) = &self.active {
                     if matches!(cmd, Command::Toggle) && !self.paused() {
                         active.player.pause();
                     } else {
@@ -314,7 +385,7 @@ impl Engine {
                     return Err("no playable tracks left".into());
                 }
             }
-            Command::Volume(v) if v.is_finite() => {
+            Command::Volume(v) if v.is_finite() && !self.cast.selected() => {
                 self.volume = v.clamp(0.0, 1.0);
                 if let Some(active) = &self.active {
                     active.player.set_volume(self.volume as f32);
@@ -322,20 +393,24 @@ impl Engine {
             }
             Command::Volume(_) => {}
             Command::Seek(_) | Command::SetPosition { .. } => {
-                let Some(active) = &mut self.active else {
+                let state = self.state();
+                let Some(info) = state.info else {
                     return Ok(());
                 };
-                let info = active.info();
                 let Some(length) = info.length_us.filter(|_| info.seekable) else {
                     return Ok(());
                 };
-                let Some(us) = seek_target(cmd, self.generation, active.position(), length) else {
+                let Some(us) = seek_target(cmd, self.generation, state.position, length) else {
                     return Ok(());
                 };
                 if us > length {
                     self.advance(true)?;
                 } else {
-                    active.seek(us)?;
+                    if let Some(active) = &mut self.active {
+                        active.seek(us)?;
+                    } else {
+                        self.cast.seek(us)?;
+                    }
                     self.jumps += 1;
                 }
             }
@@ -352,6 +427,7 @@ pub(crate) fn play(
     changes: watch::Sender<Queue>,
 ) -> Result<()> {
     let mut engine = Engine {
+        cast: Default::default(),
         sound: Sound::load(),
         queue: queue.into_iter().map(Some).collect(),
         changes,
@@ -370,7 +446,7 @@ pub(crate) fn play(
     loop {
         // A stopped or paused player has no work until a command arrives.
         let action = if engine.active.is_none() || engine.paused() {
-            if engine.sound.analyzing() {
+            if engine.sound.analyzing() || engine.cast.polling() {
                 commands.recv_timeout(Duration::from_millis(40))
             } else {
                 commands.recv().map_err(|_| RecvTimeoutError::Disconnected)
@@ -379,15 +455,22 @@ pub(crate) fn play(
             commands.recv_timeout(Duration::from_millis(8))
         };
         let is_edit = matches!(action, Ok(Command::Edit(..)));
-        let edited = is_edit && !matches!(action, Ok(Command::Edit(Edit::Sound(_), _)));
-        let invalidate = matches!(
-            action,
-            Ok(Command::Edit(..)
-                | Command::Seek(_)
-                | Command::SetPosition { .. }
-                | Command::Next
-                | Command::Previous)
-        );
+        let edited = is_edit
+            && !matches!(
+                action,
+                Ok(Command::Edit(
+                    Edit::Sound(_) | Edit::Discover | Edit::Cast(_),
+                    _
+                ))
+            );
+        let invalidate = (is_edit && !matches!(action, Ok(Command::Edit(Edit::Discover, _))))
+            || matches!(
+                action,
+                Ok(Command::Seek(_)
+                    | Command::SetPosition { .. }
+                    | Command::Next
+                    | Command::Previous)
+            );
         let changed = engine
             .active
             .as_mut()
@@ -397,9 +480,28 @@ pub(crate) fn play(
             engine.generation += 1;
         }
         let analyzed = engine.sound.poll();
-        let tick = action.is_err() && !changed && !analyzed;
+        if engine.cast.poll() && !matches!(action, Ok(Command::Quit | Command::Stop)) {
+            match engine.load(engine.index + 1, true, false) {
+                Ok(true) => {}
+                Ok(false) => {
+                    engine.cast.stop(false);
+                    engine.index = 0;
+                }
+                Err(e) => {
+                    eprintln!("Cast advance failed: {e}");
+                    engine.cast.stop(false);
+                }
+            }
+        }
+        let tick = action.is_err()
+            && !changed
+            && !analyzed
+            && engine.changes.borrow().cast == engine.cast.status;
         match action {
-            Ok(Command::Quit) | Err(RecvTimeoutError::Disconnected) => return Ok(()),
+            Ok(Command::Quit) | Err(RecvTimeoutError::Disconnected) => {
+                engine.cast.stop(true);
+                return Ok(());
+            }
             Ok(cmd) => {
                 if let Err(e) = engine.command(cmd) {
                     if is_edit {
@@ -413,6 +515,7 @@ pub(crate) fn play(
                         return Err(e);
                     }
                     eprintln!("Playback stopped: {e}. Press Play to retry.");
+                    engine.cast.stop(false);
                     engine.active = None;
                 }
             }
@@ -474,6 +577,7 @@ mod tests {
     fn queue() -> Engine {
         let (changes, _) = watch::channel(Queue::default());
         let mut engine = Engine {
+            cast: Default::default(),
             sound: Sound::default(),
             queue: Vec::new(),
             changes,

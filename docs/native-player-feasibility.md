@@ -57,7 +57,9 @@ tests/integration/with-session.sh bash tests/native/scenario.sh
 The experiment is included in `tests/run.sh --native`. The probe accepts
 only a local test port. The test server simulates HTTP access changes,
 range errors and stalls. Live Qobuz authorisation, TLS against a real
-provider, gapless transitions and physical DACs remain unverified.
+provider and physical DACs remain unverified. A separate
+[Cast and audio study](cast-and-playback.md) measures local gapless
+transitions and loudness with synthetic fixtures.
 
 ## Qobuz subscription access
 

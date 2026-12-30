@@ -9,12 +9,21 @@ license = "MIT"
 network-audio = ["dep:reqwest", "tokio/time"]
 
 [dependencies]
+getrandom = "0.4"
+httparse = "1"
+prost = "0.14"
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+tokio-util = { version = "0.7", features = ["codec"] }
+futures-util = { version = "0.3", features = ["sink"] }
 ebur128 = "0.1.11"
 reqwest = { version = "0.13.6", default-features = false, features = ["rustls"], optional = true }
 mpris-server = "0.11"
 rodio = { version = "0.23", default-features = false, features = ["playback"] }
 symphonia = { version = "0.5.5", default-features = false, features = ["flac", "mp3", "pcm", "wav"] }
-tokio = { version = "1", features = ["macros", "rt", "sync", "net", "io-util"] }
+tokio = { version = "1", features = ["macros", "rt", "sync", "net", "io-util", "time"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 url = "2"
+
+[dev-dependencies]
+rcgen = { version = "0.14", default-features = false, features = ["ring"] }

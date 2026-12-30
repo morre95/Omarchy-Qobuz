@@ -19,6 +19,7 @@ Item {
   property var ids: []
   property int current: -1
   property var sound: null
+  property var cast: null
   property bool analyzing: false
   property var gainDb: null
 
@@ -108,6 +109,7 @@ Item {
       var msg = JSON.parse(data)
       if (msg.error) errorTimer.restart()
       else if (msg.items) {
+        cast = msg.cast || null
         sound = msg.sound || null
         analyzing = !!msg.analyzing
         gainDb = msg.gain_db === undefined ? null : msg.gain_db
@@ -151,6 +153,7 @@ Item {
     parser: SplitParser { onRead: data => root.receive(data) }
     onConnectedChanged: {
       if (connected) return
+      root.cast = null
       root.sound = null
       root.gainDb = null
       root.analyzing = false

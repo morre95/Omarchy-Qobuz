@@ -21,6 +21,7 @@ Item {
 
   MusicService {
     id: musicService
+    casting: !!(libraryService.cast && libraryService.cast.selected)
     config: configService
   }
 
@@ -82,6 +83,14 @@ Item {
         tracks: libraryService.index.tracks.length,
         queue: libraryService.queue.length,
         sound: libraryService.sound,
+        cast: libraryService.cast ? {
+          scanning: libraryService.cast.scanning,
+          receivers: libraryService.cast.devices.length,
+          available: libraryService.cast.devices.filter(d => d.online).length,
+          selected: !!libraryService.cast.selected,
+          loading: libraryService.cast.loading,
+          error: libraryService.cast.error
+        } : null,
         analyzing: libraryService.analyzing,
         gainDb: libraryService.gainDb,
         historyEnabled: libraryService.useHistory,
