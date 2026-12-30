@@ -75,6 +75,16 @@ from the local SQLite snapshot in read-only mode. It displays up to 5,000
 active entries. ZBQ owns the snapshot and its format can change. No account
 credentials, track URLs or audio are imported.
 
+With `panel.showAlbumArt` enabled, a playlist shows its own cover or a
+mosaic of up to four album covers in Qobuz order. The helper matches the
+active playlist IDs to `playlist_meta` in ZBQ's `playlist_play_history.db`
+and resolves the image URLs through its local image cache. It reads no
+play events. If these images are unavailable, it checks for previously
+saved thumbnails under `$XDG_CACHE_HOME/omarchy-qobuz/playlist-covers/<id>/`
+(`1.jpg` through `4.jpg`, up to 8 MiB each). The cache root defaults to
+`~/.cache`. Missing covers use a playlist symbol. The panel makes no
+network requests for playlist art.
+
 Press `Z` to return to this tab, `/` to filter by name, or `R` to reread
 the local snapshot after updating it in ZBQ. Choose a row or press Enter
 to open the playlist in ZBQ. Start playback there. The panel follows ZBQ
@@ -86,7 +96,7 @@ if both apps are playing. The native queue remains for local files only.
 With the optional Qobuz tab enabled and the launch command set to
 `omarchy-qobuz-player --library`, choose **Daily mixes** or press `D`.
 This explicitly reads track IDs and positions from active ZBQ playlist
-snapshots. Opening the normal playlist tab only reads headers. The
+snapshots. Opening the normal playlist tab reads headers and artwork. The
 [helper](../plugin/scripts/daily_mixes.py) sends IDs and the local calendar
 date to a separate `--daily-mixes` process over stdin. Generating previews
 requires no account credentials, network requests, audio or playlist writes.

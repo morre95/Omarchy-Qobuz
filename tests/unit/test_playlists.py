@@ -19,6 +19,7 @@ class PlaylistTest(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.data = Path(directory.name)
+        self.cache = self.data / "cache with spaces"
         self.base = self.data / "zbq"
         self.profile = self.base / "users/123"
         self.profile.mkdir(parents=True)
@@ -28,8 +29,67 @@ class PlaylistTest(unittest.TestCase):
 
     def read(self):
         return json.loads(subprocess.check_output(
-            ["python3", SCRIPT], env={**os.environ, "XDG_DATA_HOME": str(self.data)}
+            ["python3", SCRIPT], env={**os.environ, "XDG_DATA_HOME": str(self.data),
+                                    "XDG_CACHE_HOME": str(self.cache)}
         ))
+
+    def artwork_fixture(self):
+        with sqlite3.connect(self.database) as db:
+            db.execute("CREATE TABLE qobuz_playlist_snapshot(qobuz_playlist_id, name, track_count, is_owned, inactive)")
+            db.executemany("INSERT INTO qobuz_playlist_snapshot VALUES(?, 'List', 4, 1, 0)", [(1,), (2,), (3,)])
+        images = self.cache / "zbq/images"
+        images.mkdir(parents=True)
+        urls = [f"https://static.qobuz.com/images/covers/zz/aa/{n}_300.jpg" for n in range(5)]
+        urls[0] = "https://static.qobuz.com/images/playlists/1_square.jpg"
+        files = [images / (str(n) * 32 + ".img") for n in range(5)]
+        with sqlite3.connect(images / "image_cache.db") as db:
+            db.execute("CREATE TABLE cached_images(hash, url)")
+            for path, url in zip(files, urls):
+                path.write_bytes(b"\xff\xd8\xff")
+                db.execute("INSERT INTO cached_images VALUES(?,?)", (path.stem, url))
+        with sqlite3.connect(self.base / "playlist_play_history.db") as db:
+            db.execute("CREATE TABLE playlist_meta(playlist_id TEXT, artwork_url, covers, own_image, source)")
+            db.executemany("INSERT INTO playlist_meta VALUES(?,?,?,?,?)", [
+                ("1", urls[0], json.dumps(urls[1:]), 1, "qobuz"),
+                ("2", "", json.dumps([urls[2], urls[1], urls[3], urls[4]]), 0, "qobuz"),
+                ("3", urls[0], "[]", 1, "other"),
+                ("9", urls[0], "[]", 1, "qobuz")])
+        return files
+
+    def test_artwork_is_local_ordered_and_scoped_to_active_qobuz_ids(self):
+        files = self.artwork_fixture()
+        rows = {item["id"]: item.get("covers") for item in self.read()}
+        self.assertEqual(rows, {"1": [files[0].as_uri()],
+                                "2": [files[i].as_uri() for i in (2, 1, 3, 4)], "3": None})
+
+    def test_bad_cache_entries_do_not_escape_or_hide_playlists(self):
+        files = self.artwork_fixture()
+        files[1].unlink()
+        files[1].symlink_to(files[0])
+        files[2].write_text("<svg/>")
+        files[3].unlink()
+        with sqlite3.connect(files[0].parent / "image_cache.db") as db:
+            db.execute("UPDATE cached_images SET hash = '../outside' WHERE hash = ?", (files[4].stem,))
+        with sqlite3.connect(self.base / "playlist_play_history.db") as db:
+            db.execute("UPDATE playlist_meta SET covers = 'invalid', artwork_url = 'file:///tmp/x' WHERE playlist_id='1'")
+        rows = self.read()
+        self.assertEqual(len(rows), 3)
+        self.assertFalse(any("covers" in row for row in rows))
+
+    def test_saved_thumbnails_survive_a_missing_or_broken_zbq_cache(self):
+        files = self.artwork_fixture()
+        saved = self.cache / "omarchy-qobuz/playlist-covers/1"
+        saved.mkdir(parents=True)
+        for n in (1, 2, 5):
+            (saved / f"{n}.jpg").write_bytes(b"\xff\xd8\xff")
+        (saved / "3.jpg").symlink_to(files[0])
+        def covers():
+            return next(row["covers"] for row in self.read() if row["id"] == "1")
+        self.assertEqual(covers(), [files[0].as_uri()])
+        (files[0].parent / "image_cache.db").write_bytes(b"corrupt")
+        self.assertEqual(covers(), [(saved / f"{n}.jpg").as_uri() for n in (1, 2)])
+        (self.base / "playlist_play_history.db").unlink()
+        self.assertEqual(len(covers()), 2)
 
     def test_only_active_playlist_headers(self):
         with sqlite3.connect(self.database) as db:

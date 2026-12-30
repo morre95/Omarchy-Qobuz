@@ -83,7 +83,8 @@ Item {
         queue: libraryService.queue.length,
         historyEnabled: libraryService.useHistory,
         personalizedMixes: libraryService.personalized,
-        zbqPlaylists: libraryService.showPlaylists ? libraryService.playlists.length : null
+        zbqPlaylists: libraryService.showPlaylists ? libraryService.playlists.length : null,
+        zbqPlaylistCovers: libraryService.showPlaylists ? libraryService.playlists.filter(p => p.covers && p.covers.length).length : null
       },
       capabilities: {
         seek: musicService.canSeek,

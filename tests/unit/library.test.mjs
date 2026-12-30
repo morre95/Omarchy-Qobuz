@@ -4,6 +4,21 @@ import { test } from "node:test"
 
 const Library = createRequire(import.meta.url)("../../plugin/lib/Library.js")
 
+test("one to four playlist covers fill the thumbnail exactly, including odd widths", () => {
+  for (const size of [44, 55]) {
+    for (let count = 1; count <= 4; count++) {
+      const pixels = Array(size * size).fill(0)
+      for (let index = 0; index < count; index++) {
+        const { x, y, width, height } = Library.coverTile(size, count, index)
+        assert.ok(width > 0 && height > 0 && x + width <= size && y + height <= size)
+        for (let row = y; row < y + height; row++)
+          for (let col = x; col < x + width; col++) pixels[row * size + col]++
+      }
+      assert.ok(pixels.every(value => value === 1))
+    }
+  }
+})
+
 const song = (id, fields = {}) => ({
   id, title: id, artist: "Sol", album: "Åter", albumArtist: "Nord", year: "2025",
   cover: "", number: 0, disc: 0, seconds: 60, ...fields

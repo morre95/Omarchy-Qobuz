@@ -35,6 +35,10 @@ with sqlite3.connect(profile / "library.db") as db:
     db.executemany("INSERT INTO qobuz_playlist_snapshot_tracks VALUES(?,?,?)",
                    [(1, position, 120 + position) for position in range(8)])
 PYDATA
+art="$HOME/.cache/omarchy-qobuz/playlist-covers/1"
+mkdir -p "$art"
+cp "$repository/screenshots/library.png" "$art/1.jpg"
+cp "$repository/screenshots/panel.png" "$art/2.jpg"
 "$repository/plugin/scripts/history.py" add "$(jq -nc '{started_at:(now | floor), artist:"Sol", title:"Daybreak",
   track_url:"https://open.qobuz.com/track/121", album:"Test", duration_ms:120000, played_ms:115000}')"
 omarchy-qobuz-player --library &
@@ -42,6 +46,7 @@ player_pid=$!
 is "starts the Rust library" true status_field .library.connected
 omarchy-qobuz open
 is "reads the two local playlist headers" 2 status_field .library.zbqPlaylists
+is "only the first playlist has cached artwork" 1 status_field .library.zbqPlaylistCovers
 sleep 0.4
 wtype d
 is "the daily mix used the matching history" true status_field .library.personalizedMixes

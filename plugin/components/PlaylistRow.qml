@@ -1,6 +1,7 @@
 import QtQuick
 import qs.Commons
 import qs.Ui
+import "../lib/Library.js" as Library
 
 // A local ZBQ playlist header is a link. It has no playable file or queue ID.
 CursorSurface {
@@ -18,14 +19,46 @@ CursorSurface {
   hasCursor: panel.row === index
   foreground: panel.bar.foreground
 
-  RecordCover {
+  Item {
     id: art
     width: Style.space(44)
+    height: width
     anchors.left: parent.left
     anchors.leftMargin: root.gap
     anchors.verticalCenter: parent.verticalCenter
-    artUrl: ""
-    albumKey: root.modelData.id
+    readonly property bool playlist: !root.preview && !root.pick
+    readonly property var covers: playlist && root.panel.service.config.panel.showAlbumArt
+      ? root.modelData.covers || [] : []
+
+    RecordCover {
+      anchors.fill: parent
+      visible: !art.playlist
+      artUrl: ""
+      albumKey: root.modelData.id
+    }
+
+    Label {
+      anchors.centerIn: parent
+      visible: art.playlist && !art.covers.length
+      bar: root.panel.bar
+      font.pixelSize: Style.font.iconLarge
+      text: "󰲹"
+    }
+
+    Repeater {
+      model: art.covers
+      delegate: SizedImage {
+        required property int index
+        required property string modelData
+        readonly property var tile: Library.coverTile(art.width, art.covers.length, index)
+        x: tile.x
+        y: tile.y
+        width: tile.width
+        height: tile.height
+        crop: true
+        url: art.visible && modelData.startsWith("file:///") ? modelData : ""
+      }
+    }
   }
 
   Column {

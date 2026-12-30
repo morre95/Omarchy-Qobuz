@@ -80,10 +80,23 @@ function filterByTitle(lists, query) {
   })
 }
 
+// Use the full square even with an odd number of covers or pixels.
+function coverTile(size, count, index) {
+  var half = Math.floor(size / 2)
+  var right = count === 3 ? index > 0 : index % 2 === 1
+  var split = count === 4 || (count === 3 && right)
+  var bottom = split && index >= 2
+  return {
+    x: right ? half : 0, y: bottom ? half : 0,
+    width: count === 1 ? size : right ? size - half : half,
+    height: !split ? size : bottom ? size - half : half
+  }
+}
+
 // Never filter out unresolved IDs. Row indices are addresses on the worker,
 // including duplicates and files that disappeared on a later scan.
 function queue(index, ids) {
   return ids.map(function(id) { return index.byId[id] || { id: id, missing: true } })
 }
 
-if (typeof module !== "undefined") module.exports = { fold: fold, mixRows: mixRows, filterByTitle: filterByTitle, catalog: catalog, search: search, queue: queue }
+if (typeof module !== "undefined") module.exports = { fold: fold, mixRows: mixRows, filterByTitle: filterByTitle, catalog: catalog, search: search, queue: queue, coverTile: coverTile }

@@ -45,7 +45,7 @@ Item {
   }
 
   // Reading membership is a separate, explicit action. Opening the panel
-  // alone still reads only playlist headers.
+  // alone still reads only playlist headers and cached artwork.
   Process {
     id: generator
     property bool withHistory: false
