@@ -9,6 +9,7 @@ mod network;
 pub use network::NetworkInput;
 mod output;
 mod socket;
+mod sound;
 
 use std::fs::File;
 use std::path::PathBuf;
@@ -17,7 +18,7 @@ pub use symphonia::core::io::MediaSource;
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
-/// The engine opens one item at a time on its worker thread. Implementations
+/// The engine may prepare one adjacent local file during playback. Implementations
 /// must bound any blocking I/O and avoid including credentials in errors.
 pub trait Input: Send {
     fn open(&self) -> Result<Box<dyn MediaSource>>;

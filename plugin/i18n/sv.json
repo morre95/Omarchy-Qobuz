@@ -1,4 +1,12 @@
 {
+  "gapless": "Gapless",
+  "gaplessHint": "Spela lokala låtar utan paus mellan spåren",
+  "normalization": "Normalisering",
+  "levelOff": "Av",
+  "levelTrack": "Spår",
+  "levelAlbum": "Album",
+  "normalizationHint": "Byt nivå för lokala filer. Spår jämnar ut låtar, Album behåller skillnaderna inom albumet.",
+  "analyzingLevels": "Analyserar lokala filer. Nya mätningar används vid nästa uppspelning.",
   "service": "Qobuz",
   "openPlayer": "Öppna spelaren",
   "close": "Stäng",

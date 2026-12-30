@@ -15,10 +15,12 @@ use crate::{
     Input, Options, Result,
     decode::{Info, Reader},
     output::Active,
+    sound::{Settings, Sound},
 };
 
 #[derive(Debug)]
 pub(crate) enum Command {
+    Catalog(Arc<crate::library::Catalog>),
     Play,
     Pause,
     Toggle,
@@ -34,6 +36,7 @@ pub(crate) enum Command {
 
 #[derive(Debug)]
 pub(crate) enum Edit {
+    Sound(Settings),
     Replace(Vec<PathBuf>, usize),
     Append(Vec<PathBuf>),
     Move(usize, usize, u64),
@@ -44,6 +47,9 @@ pub(crate) enum Edit {
 
 #[derive(Default, Clone, serde::Serialize)]
 pub(crate) struct Queue {
+    pub sound: Settings,
+    pub analyzing: bool,
+    pub gain_db: Option<f32>,
     pub rev: u64,
     pub items: Vec<String>,
     pub current: Option<usize>,
@@ -63,6 +69,7 @@ pub(crate) struct State {
 }
 
 struct Engine {
+    sound: Sound,
     queue: Vec<Option<Box<dyn Input>>>,
     changes: watch::Sender<Queue>,
     index: usize,
@@ -100,7 +107,7 @@ impl Engine {
     fn state(&self) -> State {
         State {
             generation: self.generation,
-            info: self.active.as_ref().map(|a| a.reader.info.clone()),
+            info: self.active.as_ref().map(|a| a.info().clone()),
             position: self.active.as_ref().map_or(0, Active::position),
             jumps: self.jumps,
             paused: self.paused(),
@@ -132,7 +139,14 @@ impl Engine {
                 Ok((reader, first)) => {
                     self.active = None;
                     self.index = i;
-                    self.active = Some(Active::start(reader, first, paused, self.volume as f32)?);
+                    let gain = self.sound.gain(input.local_path(), reader.info.tags.gain);
+                    self.active = Some(Active::start(
+                        reader,
+                        first,
+                        paused,
+                        self.volume as f32,
+                        gain,
+                    )?);
                     self.generation += 1;
                     return Ok(true);
                 }
@@ -165,6 +179,9 @@ impl Engine {
         self.queue.retain(Option::is_some);
         self.index = self.index.min(self.queue.len().saturating_sub(1));
         let current = self.active.as_ref().map(|_| self.index);
+        let gain_db = self.active.as_ref().map(|a| 20.0 * a.gain().log10());
+        let sound = self.sound.settings;
+        let analyzing = self.sound.analyzing();
         self.changes.send_if_modified(|q| {
             if edited || before != self.queue.len() || q.items.len() != self.queue.len() {
                 q.items = self
@@ -174,10 +191,17 @@ impl Engine {
                     .map(|s| s.local_path().map(crate::library::key).unwrap_or_default())
                     .collect();
                 q.rev += 1;
-            } else if q.current == current {
+            } else if q.current == current
+                && q.sound == sound
+                && q.analyzing == analyzing
+                && q.gain_db == gain_db
+            {
                 return false;
             }
             q.current = current;
+            q.sound = sound;
+            q.analyzing = analyzing;
+            q.gain_db = gain_db;
             true
         });
     }
@@ -191,6 +215,13 @@ impl Engine {
                 .map(|p| Some(Box::new(p) as Box<dyn Input>))
         };
         match edit {
+            Edit::Sound(settings) => {
+                self.sound.change(settings)?;
+                if let Some(active) = &self.active {
+                    let path = self.queue[self.index].as_ref().and_then(|i| i.local_path());
+                    active.set_gain(self.sound.gain(path, active.info().tags.gain));
+                }
+            }
             Edit::Append(paths) if len + paths.len() <= crate::library::MAX_SONGS => {
                 self.queue.extend(inputs(paths))
             }
@@ -251,6 +282,7 @@ impl Engine {
 
     fn command(&mut self, cmd: Command) -> Result<()> {
         match cmd {
+            Command::Catalog(catalog) => self.sound.catalog(catalog),
             Command::Edit(edit, reply) => {
                 let result = self.edit(edit);
                 let _ = reply.send(result.is_ok());
@@ -293,7 +325,7 @@ impl Engine {
                 let Some(active) = &mut self.active else {
                     return Ok(());
                 };
-                let info = &active.reader.info;
+                let info = active.info();
                 let Some(length) = info.length_us.filter(|_| info.seekable) else {
                     return Ok(());
                 };
@@ -320,6 +352,7 @@ pub(crate) fn play(
     changes: watch::Sender<Queue>,
 ) -> Result<()> {
     let mut engine = Engine {
+        sound: Sound::load(),
         queue: queue.into_iter().map(Some).collect(),
         changes,
         index: 0,
@@ -337,17 +370,39 @@ pub(crate) fn play(
     loop {
         // A stopped or paused player has no work until a command arrives.
         let action = if engine.active.is_none() || engine.paused() {
-            commands.recv().map_err(|_| RecvTimeoutError::Disconnected)
+            if engine.sound.analyzing() {
+                commands.recv_timeout(Duration::from_millis(40))
+            } else {
+                commands.recv().map_err(|_| RecvTimeoutError::Disconnected)
+            }
         } else {
             commands.recv_timeout(Duration::from_millis(8))
         };
-        let edited = matches!(action, Ok(Command::Edit(..)));
-        let tick = action.is_err();
+        let is_edit = matches!(action, Ok(Command::Edit(..)));
+        let edited = is_edit && !matches!(action, Ok(Command::Edit(Edit::Sound(_), _)));
+        let invalidate = matches!(
+            action,
+            Ok(Command::Edit(..)
+                | Command::Seek(_)
+                | Command::SetPosition { .. }
+                | Command::Next
+                | Command::Previous)
+        );
+        let changed = engine
+            .active
+            .as_mut()
+            .is_some_and(|active| active.transition(invalidate));
+        if changed {
+            engine.index += 1;
+            engine.generation += 1;
+        }
+        let analyzed = engine.sound.poll();
+        let tick = action.is_err() && !changed && !analyzed;
         match action {
             Ok(Command::Quit) | Err(RecvTimeoutError::Disconnected) => return Ok(()),
             Ok(cmd) => {
                 if let Err(e) = engine.command(cmd) {
-                    if edited {
+                    if is_edit {
                         eprintln!("Queue edit failed: {e}");
                         engine.publish_queue(false);
                         state.send_replace(engine.state());
@@ -368,6 +423,19 @@ pub(crate) fn play(
         if let Some(active) = &mut engine.active
             && !active.player.is_paused()
         {
+            if engine.sound.settings.gapless
+                && engine.queue[engine.index]
+                    .as_ref()
+                    .and_then(|input| input.local_path())
+                    .is_some()
+                && let Some(path) = engine
+                    .queue
+                    .get(engine.index + 1)
+                    .and_then(Option::as_ref)
+                    .and_then(|input| input.local_path())
+            {
+                active.prepare(path, &engine.sound);
+            }
             match active.pump() {
                 Ok(true) => {
                     if !engine.advance(true)? {
@@ -406,6 +474,7 @@ mod tests {
     fn queue() -> Engine {
         let (changes, _) = watch::channel(Queue::default());
         let mut engine = Engine {
+            sound: Sound::default(),
             queue: Vec::new(),
             changes,
             index: 0,

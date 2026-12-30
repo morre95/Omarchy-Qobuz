@@ -33,6 +33,8 @@ PanelKeyCatcher {
   readonly property var album: page === 0 ? library.index.byAlbum[albumKey] || null : null
   readonly property bool grid: page === 0 && !album
   readonly property bool editing: page === 2
+  readonly property bool soundControls: !playlists && !!library.sound
+  readonly property string levelMode: library.sound ? library.sound.normalization : "off"
   readonly property var rows: editing ? library.queue : album ? album.tracks : results.tracks
   readonly property int count: playlists ? matches.length : grid ? results.albums.length : rows.length
   readonly property var playing: music.followingZbq ? null : library.queue[library.current] || null
@@ -167,6 +169,8 @@ PanelKeyCatcher {
     else if (key === "q") select(2)
     else if (key === "z" && library.showPlaylists) select(3)
     else if (key === "d" && library.canMix) showMixes()
+    else if (key === "g" && soundControls) library.changeSound(true)
+    else if (key === "v" && soundControls) library.changeSound(false)
     else if (key === "b") minimizeRequested()
     else if (key === "n") music.next()
     else if (key === "p") music.previous()
@@ -320,11 +324,29 @@ PanelKeyCatcher {
       spacing: root.gap
       Label {
         bar: root.bar
-        visible: !root.narrow && root.count > 0
+        visible: !root.narrow && root.count > 0 && !root.soundControls
         anchors.verticalCenter: parent.verticalCenter
         opacity: 0.74
         font.pixelSize: Style.font.bodySmall
         text: root.strings.t(root.mix ? "sourceHint" : root.daily ? (root.library.personalized ? "personalizedHint" : "previewHint") : root.playlists ? "playlistHint" : root.editing ? "editHint" : root.grid ? "albumHint" : "trackHint")
+      }
+      LibraryButton {
+        visible: root.soundControls
+        selected: !!root.library.sound && root.library.sound.gapless
+        iconText: selected ? "󰄬" : "󰄱"
+        text: root.small ? "" : root.strings.t("gapless")
+        tooltipText: root.strings.t("gaplessHint") + "  [G]"
+        onClicked: root.library.changeSound(true)
+      }
+      LibraryButton {
+        visible: root.soundControls
+        selected: root.levelMode !== "off"
+        iconText: root.library.analyzing ? "󰑐" : "󰓃"
+        text: (root.narrow ? "" : root.strings.t("normalization") + "  ·  ")
+          + root.strings.t(({ off: "levelOff", track: "levelTrack", album: "levelAlbum" })[root.levelMode])
+        tooltipText: root.strings.t(root.library.analyzing ? "analyzingLevels" : "normalizationHint") + "  [V]"
+          + (selected && root.library.gainDb !== null ? "  ·  " + root.library.gainDb.toFixed(1) + " dB" : "")
+        onClicked: root.library.changeSound(false)
       }
       LibraryButton {
         visible: root.playlists && root.library.canMix && !root.daily

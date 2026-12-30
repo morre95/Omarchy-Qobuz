@@ -51,6 +51,8 @@ starts at that track. In the queue, clicking a row jumps to it.
 | `Ctrl+Up` / `Ctrl+Down` | Move a queue entry without restarting the current track |
 | `Delete` or `X` | Remove the selected queue entry |
 | `Space`, `N`, `P`, `M` | Toggle playback, skip ahead, go back or mute |
+| `G` | Toggle gapless playback on local tabs |
+| `V` | Cycle local normalization through Off, Track and Album |
 | `R` | Rescan the same folders |
 | `B` | Switch between the library and the compact player with volume and outputs |
 | `Escape` | Leave search, go back from an album, clear the filter or close |
@@ -65,6 +67,42 @@ under `$XDG_CACHE_HOME/omarchy-qobuz/covers` (normally
 `~/.cache/omarchy-qobuz/covers`). It also looks for folder art such as
 `cover.jpg` or `folder.png` up to 8 MiB. The panel draws a themed design
 when there is no image. It never requests missing artwork online.
+
+## Gapless playback and normalization
+
+The Albums, Songs and Queue tabs have two local playback buttons. Their
+settings persist in `$XDG_STATE_HOME/omarchy-qobuz/playback.json` (normally
+`~/.local/state/omarchy-qobuz/playback.json`). They also apply to local
+file queues started from the command line. ZBQ handles its own audio.
+
+**Gapless** defaults to on. The player prepares one successor in a bounded
+buffer and keeps the device open at the first track's output format. A
+change in rate or channel count uses conversion. The decoder trims known
+MP3 delay and padding. Silence in the recording is preserved. Manual skips,
+seeks, unreadable files and slow storage can interrupt playback. Turn off
+gapless to reopen the output at each track's requested sample rate.
+
+**Normalization** defaults to Off. Track aims for −14 LUFS per song. Album
+uses one gain for the album group in the library, preserving differences
+between tracks. Both modes cap boost at 12 dB and allow 1 dB of headroom
+against the available peak. The system volume and source files stay unchanged.
+
+When enabled, the engine uses ReplayGain tags (−18 LUFS reference) and scans
+local files in the background for integrated loudness and true peaks.
+Measurements are cached by file path, size and modification time under
+`$XDG_CACHE_HOME/omarchy-qobuz/loudness-v1` (normally `~/.cache` is the
+cache root). An unmeasured song without tags plays unchanged. New measurements
+apply on the next play. Changing mode explicitly adjusts the current song
+with a short ramp. Hover over the normalization button for the applied gain.
+
+For a reproducible test on a virtual output, run the following from the
+repository root. The test checks transitions, background measurement and
+removal of a prefetched queue entry using only generated test signals.
+
+```bash
+cargo build --locked --release -p omarchy-qobuz-player --bin omarchy-qobuz-player
+tests/integration/with-session.sh timeout 65s python3 tests/native/measure_transitions.py --release
+```
 
 ## Optional ZBQ playlist links
 

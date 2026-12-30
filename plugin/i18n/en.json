@@ -1,4 +1,12 @@
 {
+  "gapless": "Gapless",
+  "gaplessHint": "Play consecutive local tracks without a gap",
+  "normalization": "Normalization",
+  "levelOff": "Off",
+  "levelTrack": "Track",
+  "levelAlbum": "Album",
+  "normalizationHint": "Cycle local playback levels. Track evens out songs, Album preserves differences within an album.",
+  "analyzingLevels": "Analyzing local files. New measurements apply on the next play.",
   "service": "Qobuz",
   "openPlayer": "Open the player",
   "close": "Close",

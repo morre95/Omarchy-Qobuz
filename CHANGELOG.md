@@ -7,6 +7,7 @@ and the project follows [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- Gapless playback and optional track or album volume normalization for local files.
 - Show cached Qobuz artwork for playlists in the optional ZBQ tab.
 - Optional Rust player for local FLAC, PCM WAV and MP3 files with a playback
   queue, MPRIS controls and an isolated audio test.

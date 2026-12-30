@@ -345,6 +345,21 @@ def library_panel():
                 send(op="clear", rev=rev)
                 snapshot([], None)
                 expect_state(lambda s: s["status"] == "stopped")
+                def sound(gapless, mode):
+                    return expect_state(lambda s: s["library"]["sound"] == {
+                        "gapless": gapless, "normalization": mode})
+
+                sound(True, "off")
+                run("wtype", "g")
+                sound(False, "off")
+                run("wtype", "v")
+                sound(False, "track")
+                run("wtype", "v")
+                sound(False, "album")
+                run("wtype", "v")
+                sound(False, "off")
+                run("wtype", "g")
+                sound(True, "off")
                 run("omarchy-qobuz", "close")
                 stream.close()
             bus("Quit")

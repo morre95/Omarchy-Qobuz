@@ -5,7 +5,7 @@ use symphonia::core::{
     audio::SampleBuffer,
     codecs::Decoder,
     errors::Error,
-    formats::{FormatReader, SeekMode, SeekTo},
+    formats::{FormatOptions, FormatReader, SeekMode, SeekTo},
     io::MediaSourceStream,
     meta::{Limit, Metadata, MetadataOptions, StandardTagKey, Value},
     probe::Hint,
@@ -30,6 +30,8 @@ pub(crate) struct Info {
 #[derive(Debug, Default, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Tags {
+    #[serde(skip)]
+    pub gain: crate::sound::ReplayGain,
     pub album_artist: String,
     pub disc: u32,
     pub number: u32,
@@ -66,6 +68,7 @@ impl Info {
             self.tags.cover = crate::library::embedded_cover(revision.visuals());
         }
         for tag in revision.tags() {
+            self.tags.gain.read(tag);
             match tag.std_key {
                 Some(StandardTagKey::DiscNumber) => self.tags.disc = number(&tag.value),
                 Some(StandardTagKey::TrackNumber) => self.tags.number = number(&tag.value),
@@ -123,7 +126,10 @@ impl Reader {
         let mut probed = get_probe().format(
             &Hint::new(),
             MediaSourceStream::new(stream, Default::default()),
-            &Default::default(),
+            &FormatOptions {
+                enable_gapless: true,
+                ..Default::default()
+            },
             &metadata_options,
         )?;
         let track = probed.format.default_track().ok_or("no audio track")?;

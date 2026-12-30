@@ -28,12 +28,33 @@ const MAX_REQUEST: u64 = 512 * 1024;
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "lowercase")]
 enum Request {
-    Replace { ids: Vec<String>, start: usize },
-    Append { ids: Vec<String> },
-    Move { from: usize, to: usize, rev: u64 },
-    Remove { index: usize, rev: u64 },
-    Jump { index: usize, rev: u64 },
-    Clear { rev: u64 },
+    Sound {
+        gapless: bool,
+        normalization: crate::sound::Normalization,
+    },
+    Replace {
+        ids: Vec<String>,
+        start: usize,
+    },
+    Append {
+        ids: Vec<String>,
+    },
+    Move {
+        from: usize,
+        to: usize,
+        rev: u64,
+    },
+    Remove {
+        index: usize,
+        rev: u64,
+    },
+    Jump {
+        index: usize,
+        rev: u64,
+    },
+    Clear {
+        rev: u64,
+    },
     Refresh,
 }
 
@@ -58,6 +79,13 @@ impl Client {
 
     async fn request(&self, line: &[u8]) -> Option<()> {
         let edit = match serde_json::from_slice(line).ok()? {
+            Request::Sound {
+                gapless,
+                normalization,
+            } => Edit::Sound(crate::sound::Settings {
+                gapless,
+                normalization,
+            }),
             Request::Refresh => return self.refresh.try_send(()).ok(),
             Request::Append { ids } => Edit::Append(self.resolve(ids)?),
             Request::Replace { ids, start } => Edit::Replace(self.resolve(ids)?, start),
@@ -146,6 +174,7 @@ pub(crate) fn serve(
     // thousands of files after a user has quit the player.
     let cancelled = Arc::new(AtomicBool::new(false));
     let stop = cancelled.clone();
+    let analysis = commands.clone();
     tokio::spawn(async move {
         let roots = Arc::new(roots);
         loop {
@@ -157,7 +186,11 @@ pub(crate) fn serve(
             else {
                 break;
             };
-            updates.send_replace(Arc::new(snapshot));
+            let snapshot = Arc::new(snapshot);
+            updates.send_replace(snapshot.clone());
+            if analysis.try_send(Command::Catalog(snapshot)).is_err() {
+                eprintln!("Library busy, skipping loudness scan");
+            }
             if requests.recv().await.is_none() {
                 break;
             }

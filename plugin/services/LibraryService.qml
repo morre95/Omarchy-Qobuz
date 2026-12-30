@@ -18,6 +18,16 @@ Item {
   property var index: Library.catalog([])
   property var ids: []
   property int current: -1
+  property var sound: null
+  property bool analyzing: false
+  property var gainDb: null
+
+  function changeSound(toggleGapless) {
+    if (!sound) return
+    var next = { off: "track", track: "album", album: "off" }
+    send({ op: "sound", gapless: toggleGapless ? !sound.gapless : sound.gapless,
+      normalization: toggleGapless ? sound.normalization : next[sound.normalization] })
+  }
   property int revision: -1
   readonly property var queue: Library.queue(index, ids)
   readonly property bool failed: errorTimer.running
@@ -98,6 +108,9 @@ Item {
       var msg = JSON.parse(data)
       if (msg.error) errorTimer.restart()
       else if (msg.items) {
+        sound = msg.sound || null
+        analyzing = !!msg.analyzing
+        gainDb = msg.gain_db === undefined ? null : msg.gain_db
         current = msg.current === null ? -1 : msg.current
         if (revision !== msg.rev) {
           revision = msg.rev
@@ -138,6 +151,9 @@ Item {
     parser: SplitParser { onRead: data => root.receive(data) }
     onConnectedChanged: {
       if (connected) return
+      root.sound = null
+      root.gainDb = null
+      root.analyzing = false
       root.browse = false
       root.index = Library.catalog([])
       root.ids = []

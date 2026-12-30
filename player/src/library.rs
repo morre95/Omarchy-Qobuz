@@ -109,8 +109,9 @@ struct Song<'a> {
     tags: &'a Tags,
 }
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub(crate) struct Catalog {
+    pub albums: HashMap<String, Vec<(PathBuf, crate::sound::ReplayGain)>>,
     pub paths: HashMap<String, PathBuf>,
     pub json: String,
 }
@@ -162,6 +163,7 @@ impl Roots {
             }
         }
         let mut paths = HashMap::new();
+        let mut albums = HashMap::<String, Vec<_>>::new();
         let mut json = format!(
             "{{\"browse\":{},\"songs\":[",
             matches!(self, Roots::Directories(_))
@@ -201,9 +203,27 @@ impl Roots {
                 json.push(',');
             }
             json.push_str(&row);
+            let artist = if info.tags.album_artist.is_empty() {
+                &song.artist
+            } else {
+                &info.tags.album_artist
+            };
+            let album = if info.album.is_empty() {
+                song.folder
+            } else {
+                key((artist.to_lowercase(), info.album.to_lowercase()))
+            };
+            albums
+                .entry(album)
+                .or_default()
+                .push((path.clone(), info.tags.gain));
             paths.insert(id, path);
         }
         json.push_str(&format!("],\"skipped\":{skipped}}}\n"));
-        Catalog { paths, json }
+        Catalog {
+            paths,
+            json,
+            albums,
+        }
     }
 }
